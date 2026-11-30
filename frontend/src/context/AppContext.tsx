@@ -9,6 +9,9 @@ import type {
   QuotationItem,
   InvoiceItem,
   MonthlyBudgetItem,
+  PayrollConfig,
+  PayrollStaffMaster,
+  PayrollMonthlyItem,
   ActiveTab
 } from '../types';
 import { ROLE_PERMISSIONS } from '../types';
@@ -21,7 +24,10 @@ import {
   initialHPP,
   initialQuotations,
   initialInvoices,
-  initialMonthlyBudgets
+  initialMonthlyBudgets,
+  initialPayrollConfig,
+  initialPayrollStaff,
+  initialPayrollMonthly
 } from '../services/mockData';
 import {
   getStoredScriptUrl,
@@ -38,8 +44,8 @@ interface NotificationState {
 }
 
 interface PrintableDocState {
-  type: 'invoice' | 'quotation';
-  data: InvoiceItem | QuotationItem;
+  type: 'invoice' | 'quotation' | 'payroll';
+  data: InvoiceItem | QuotationItem | PayrollMonthlyItem;
 }
 
 interface AppContextType {
@@ -65,6 +71,9 @@ interface AppContextType {
   quotationList: QuotationItem[];
   invoiceList: InvoiceItem[];
   monthlyBudgetList: MonthlyBudgetItem[];
+  payrollConfig: PayrollConfig;
+  payrollStaffList: PayrollStaffMaster[];
+  payrollList: PayrollMonthlyItem[];
 
   // Script & API Connection
   scriptUrl: string;
@@ -80,10 +89,17 @@ interface AppContextType {
   recordMutasi: (mutasi: Omit<MutasiStokItem, 'id'>) => Promise<void>;
   addLedgerEntry: (entry: Omit<LedgerItem, 'id_transaksi' | 'saldo'>) => Promise<void>;
   addOrUpdateHPP: (hpp: HPPItem) => Promise<void>;
+  deleteHPP: (id_proyek: string) => void;
   saveQuotation: (quote: QuotationItem) => Promise<void>;
   saveInvoice: (inv: InvoiceItem) => Promise<void>;
   updateInvoiceStatus: (nomor_inv: string, status: 'Belum Bayar' | 'DP Diterima' | 'Lunas') => Promise<void>;
   addOrUpdateMonthlyBudget: (item: MonthlyBudgetItem) => Promise<void>;
+  updatePayrollConfig: (cfg: PayrollConfig) => Promise<void>;
+  savePayrollStaff: (staff: PayrollStaffMaster) => Promise<void>;
+  deletePayrollStaff: (staffId: string) => void;
+  savePayrollItem: (item: PayrollMonthlyItem) => Promise<void>;
+  initializePayrollMonth: (tahun: number, bulan: number, namaBulan: string) => void;
+  markPayrollPaid: (id: string, recordToLedger?: boolean) => Promise<void>;
   saveAdmin: (admin: AdminUser) => Promise<void>;
 
   // Print Modal
@@ -145,10 +161,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return saved ? JSON.parse(saved) : initialLedger;
   });
 
-  // HPP Produksi
+  // HPP Produksi (v4: Katalog Unit + Ambulance Standar)
   const [hppList, setHppList] = useState<HPPItem[]>(() => {
-    const saved = localStorage.getItem('asa_hpp_v3');
-    return saved ? JSON.parse(saved) : initialHPP;
+    try {
+      const savedV4 = localStorage.getItem('asa_hpp_v4');
+      if (savedV4) return JSON.parse(savedV4);
+      const savedV3 = localStorage.getItem('asa_hpp_v3');
+      if (savedV3) {
+        const prev = JSON.parse(savedV3) as HPPItem[];
+        const customOnes = prev.filter((item) => item.id_proyek !== 'HPP-ASA-001');
+        return [...initialHPP, ...customOnes];
+      }
+    } catch {}
+    return initialHPP;
   });
 
   // Quotations / SPH
@@ -167,6 +192,34 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [monthlyBudgetList, setMonthlyBudgetList] = useState<MonthlyBudgetItem[]>(() => {
     const saved = localStorage.getItem('asa_budgets_v3');
     return saved ? JSON.parse(saved) : initialMonthlyBudgets;
+  });
+
+  // Payroll Config, Master Staff & Bulanan
+  const [payrollConfig, setPayrollConfig] = useState<PayrollConfig>(() => {
+    try {
+      const saved = localStorage.getItem('asa_payroll_config_v1');
+      return saved ? JSON.parse(saved) : initialPayrollConfig;
+    } catch {
+      return initialPayrollConfig;
+    }
+  });
+
+  const [payrollStaffList, setPayrollStaffList] = useState<PayrollStaffMaster[]>(() => {
+    try {
+      const saved = localStorage.getItem('asa_payroll_staff_v1');
+      return saved ? JSON.parse(saved) : initialPayrollStaff;
+    } catch {
+      return initialPayrollStaff;
+    }
+  });
+
+  const [payrollList, setPayrollList] = useState<PayrollMonthlyItem[]>(() => {
+    try {
+      const saved = localStorage.getItem('asa_payroll_monthly_v1');
+      return saved ? JSON.parse(saved) : initialPayrollMonthly;
+    } catch {
+      return initialPayrollMonthly;
+    }
   });
 
   const [printableDoc, setPrintableDoc] = useState<PrintableDocState | null>(null);
@@ -198,10 +251,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   useEffect(() => { localStorage.setItem('asa_stok_v3', JSON.stringify(stokList)); }, [stokList]);
   useEffect(() => { localStorage.setItem('asa_mutasi_v3', JSON.stringify(mutasiList)); }, [mutasiList]);
   useEffect(() => { localStorage.setItem('asa_ledger_v3', JSON.stringify(ledgerList)); }, [ledgerList]);
-  useEffect(() => { localStorage.setItem('asa_hpp_v3', JSON.stringify(hppList)); }, [hppList]);
+  useEffect(() => { localStorage.setItem('asa_hpp_v4', JSON.stringify(hppList)); }, [hppList]);
   useEffect(() => { localStorage.setItem('asa_quotations_v3', JSON.stringify(quotationList)); }, [quotationList]);
   useEffect(() => { localStorage.setItem('asa_invoices_v3', JSON.stringify(invoiceList)); }, [invoiceList]);
   useEffect(() => { localStorage.setItem('asa_budgets_v3', JSON.stringify(monthlyBudgetList)); }, [monthlyBudgetList]);
+  useEffect(() => { localStorage.setItem('asa_payroll_config_v1', JSON.stringify(payrollConfig)); }, [payrollConfig]);
+  useEffect(() => { localStorage.setItem('asa_payroll_staff_v1', JSON.stringify(payrollStaffList)); }, [payrollStaffList]);
+  useEffect(() => { localStorage.setItem('asa_payroll_monthly_v1', JSON.stringify(payrollList)); }, [payrollList]);
 
   const notify = (message: string, type: 'success' | 'error' | 'info' = 'info') => {
     setNotification({ message, type });
@@ -247,6 +303,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         if (data.quotations && data.quotations.length) setQuotationList(data.quotations);
         if (data.invoices && data.invoices.length) setInvoiceList(data.invoices);
         if (data.anggaranRealisasi && data.anggaranRealisasi.length) setMonthlyBudgetList(data.anggaranRealisasi);
+        if (data.payroll && data.payroll.length) setPayrollList(data.payroll);
+        if (data.payrollStaff && data.payrollStaff.length) setPayrollStaffList(data.payrollStaff);
         if (data.admins && data.admins.length) setAdmins(data.admins);
         setIsConnected(true);
         notify('Data tersinkronisasi realtime dengan Google Sheets!', 'success');
@@ -353,11 +411,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       ? hppList.map((h) => (h.id_proyek === hpp.id_proyek ? hpp : h))
       : [...hppList, hpp];
     setHppList(updated);
-    notify(`HPP Karoseri "${hpp.nama_proyek}" berhasil disimpan!`, 'success');
+    notify(`HPP Unit "${hpp.nama_proyek}" berhasil disimpan!`, 'success');
 
     if (scriptUrl && isConnected) {
       await saveToGAS(scriptUrl, 'hppProduksi', hpp);
     }
+  };
+
+  const deleteHPP = (id_proyek: string) => {
+    setHppList(hppList.filter((h) => h.id_proyek !== id_proyek));
+    notify(`Data HPP unit ${id_proyek} dihapus dari daftar.`, 'info');
   };
 
   const saveQuotation = async (quote: QuotationItem) => {
@@ -412,6 +475,170 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
+  const updatePayrollConfig = async (cfg: PayrollConfig) => {
+    setPayrollConfig(cfg);
+    // Sync default tunjangan tetap ke master staff & draft payroll bulan berjalan
+    setPayrollStaffList((prev) =>
+      prev.map((st) => ({ ...st, tunjangan_tetap: cfg.tunjangan_tetap_default }))
+    );
+    setPayrollList((prev) =>
+      prev.map((item) => {
+        if (item.status_bayar !== 'Draft') return item;
+        const newLemburEntries = item.lembur_entries.map((lb) => ({
+          ...lb,
+          tarif_per_jam: cfg.tarif_lembur_per_jam,
+          total: Number(lb.jumlah_jam) * Number(cfg.tarif_lembur_per_jam)
+        }));
+        const totalLembur = newLemburEntries.reduce((acc, curr) => acc + curr.total, 0);
+        const totalUpahTetap = Number(cfg.tunjangan_tetap_default) + Number(item.tunjangan_jabatan);
+        const totalUpahTidakTetap =
+          Number(item.total_transport) +
+          Number(item.total_uang_makan) +
+          totalLembur +
+          Number(item.total_insentif);
+        return {
+          ...item,
+          tunjangan_tetap: cfg.tunjangan_tetap_default,
+          total_upah_tetap: totalUpahTetap,
+          lembur_entries: newLemburEntries,
+          total_lembur: totalLembur,
+          total_upah_tidak_tetap: totalUpahTidakTetap,
+          total_gaji: totalUpahTetap + totalUpahTidakTetap
+        };
+      })
+    );
+    notify('Pengaturan tarif tetap & lembur payroll berhasil diperbarui!', 'success');
+    if (scriptUrl && isConnected) {
+      await saveToGAS(scriptUrl, 'payrollConfig', cfg);
+    }
+  };
+
+  const savePayrollStaff = async (staff: PayrollStaffMaster) => {
+    const exists = payrollStaffList.some((s) => s.id === staff.id);
+    const updated = exists
+      ? payrollStaffList.map((s) => (s.id === staff.id ? staff : s))
+      : [...payrollStaffList, staff];
+    setPayrollStaffList(updated);
+
+    // Sync tunjangan jabatan & nama ke Draft payroll yang sudah ada
+    setPayrollList((prev) =>
+      prev.map((item) => {
+        if (item.staff_id !== staff.id || item.status_bayar !== 'Draft') return item;
+        const totalUpahTetap = Number(staff.tunjangan_tetap) + Number(staff.tunjangan_jabatan);
+        return {
+          ...item,
+          nama_staff: staff.nama,
+          jabatan: staff.jabatan,
+          tunjangan_tetap: staff.tunjangan_tetap,
+          tunjangan_jabatan: staff.tunjangan_jabatan,
+          total_upah_tetap: totalUpahTetap,
+          total_gaji: totalUpahTetap + Number(item.total_upah_tidak_tetap)
+        };
+      })
+    );
+
+    notify(`Data gaji tetap ${staff.nama} (${staff.jabatan}) berhasil disimpan!`, 'success');
+    if (scriptUrl && isConnected) {
+      await saveToGAS(scriptUrl, 'payrollStaff', staff);
+    }
+  };
+
+  const deletePayrollStaff = (staffId: string) => {
+    setPayrollStaffList(payrollStaffList.filter((s) => s.id !== staffId));
+    notify('Data staff dihapus dari master payroll.', 'info');
+  };
+
+  const savePayrollItem = async (item: PayrollMonthlyItem) => {
+    const exists = payrollList.some((p) => p.id === item.id);
+    const updated = exists
+      ? payrollList.map((p) => (p.id === item.id ? item : p))
+      : [...payrollList, item];
+    setPayrollList(updated);
+    notify(`Payroll ${item.nama_staff} (${item.nama_bulan} ${item.tahun}) berhasil disimpan!`, 'success');
+
+    if (scriptUrl && isConnected) {
+      await saveToGAS(scriptUrl, 'payroll', item);
+    }
+  };
+
+  const initializePayrollMonth = (tahun: number, bulan: number, namaBulan: string) => {
+    const activeStaff = payrollStaffList.filter((s) => s.status === 'Aktif');
+    const newRecords: PayrollMonthlyItem[] = [];
+
+    activeStaff.forEach((st) => {
+      const id = `PAY-${tahun}-${String(bulan).padStart(2, '0')}-${st.id.replace(/[^A-Z0-9]/gi, '')}`;
+      const alreadyExists = payrollList.some(
+        (p) => p.tahun === tahun && p.bulan === bulan && p.staff_id === st.id
+      );
+      if (!alreadyExists) {
+        const upahTetap = Number(st.tunjangan_tetap) + Number(st.tunjangan_jabatan);
+        newRecords.push({
+          id,
+          tahun,
+          bulan,
+          nama_bulan: namaBulan,
+          staff_id: st.id,
+          nama_staff: st.nama,
+          jabatan: st.jabatan,
+          tunjangan_tetap: st.tunjangan_tetap,
+          tunjangan_jabatan: st.tunjangan_jabatan,
+          total_upah_tetap: upahTetap,
+          transport_entries: [],
+          makan_entries: [],
+          lembur_entries: [],
+          insentif_entries: [],
+          total_transport: 0,
+          total_uang_makan: 0,
+          total_lembur: 0,
+          total_insentif: 0,
+          total_upah_tidak_tetap: 0,
+          total_gaji: upahTetap,
+          status_bayar: 'Draft'
+        });
+      }
+    });
+
+    if (newRecords.length > 0) {
+      setPayrollList([...payrollList, ...newRecords]);
+      notify(`Daftar payroll ${namaBulan} ${tahun} dibuat untuk ${newRecords.length} staff!`, 'success');
+    } else {
+      notify(`Semua staff aktif sudah terdaftar di payroll ${namaBulan} ${tahun}.`, 'info');
+    }
+  };
+
+  const markPayrollPaid = async (id: string, recordToLedger = false) => {
+    const today = new Date().toISOString().split('T')[0];
+    const target = payrollList.find((p) => p.id === id);
+    if (!target) return;
+
+    const updatedItem: PayrollMonthlyItem = {
+      ...target,
+      status_bayar: 'Sudah Dibayar',
+      tanggal_bayar: today
+    };
+
+    setPayrollList(payrollList.map((p) => (p.id === id ? updatedItem : p)));
+    notify(`Gaji ${target.nama_staff} (${target.nama_bulan} ${target.tahun}) ditandai Sudah Dibayar!`, 'success');
+
+    if (recordToLedger) {
+      await addLedgerEntry({
+        tanggal: today,
+        kode_akun: '5200-00-010',
+        nama_akun: 'Upah Tukang & Welder',
+        kategori: 'Payroll & Gaji',
+        deskripsi: `Pembayaran Payroll ${target.nama_bulan} ${target.tahun} - ${target.nama_staff} (${target.jabatan})`,
+        kas_masuk: 0,
+        kas_keluar: target.total_gaji,
+        bukti_nota: target.id,
+        pic_admin: currentAdmin.name
+      });
+    }
+
+    if (scriptUrl && isConnected) {
+      await saveToGAS(scriptUrl, 'payroll', updatedItem);
+    }
+  };
+
   const saveAdmin = async (admin: AdminUser) => {
     const exists = admins.some((a) => a.id === admin.id);
     const updated = exists
@@ -444,6 +671,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         quotationList,
         invoiceList,
         monthlyBudgetList,
+        payrollConfig,
+        payrollStaffList,
+        payrollList,
         scriptUrl,
         updateScriptUrl,
         isConnected,
@@ -455,10 +685,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         recordMutasi,
         addLedgerEntry,
         addOrUpdateHPP,
+        deleteHPP,
         saveQuotation,
         saveInvoice,
         updateInvoiceStatus,
         addOrUpdateMonthlyBudget,
+        updatePayrollConfig,
+        savePayrollStaff,
+        deletePayrollStaff,
+        savePayrollItem,
+        initializePayrollMonth,
+        markPayrollPaid,
         saveAdmin,
         printableDoc,
         setPrintableDoc

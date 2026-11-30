@@ -8,6 +8,7 @@ import {
   FileText, 
   ReceiptText, 
   PieChart, 
+  Banknote,
   Users, 
   Settings,
   TrendingUp,
@@ -82,6 +83,11 @@ export const Sidebar: React.FC = () => {
       id: 'anggaran',
       label: 'Anggaran Bulanan (RAP)',
       icon: <PieChart className="w-5 h-5 text-slate-600" />
+    },
+    {
+      id: 'payroll',
+      label: 'Payroll & Gaji Bulanan',
+      icon: <Banknote className="w-5 h-5 text-slate-600" />
     },
     {
       id: 'admins',

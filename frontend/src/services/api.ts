@@ -15,6 +15,7 @@ const STORAGE_KEYS = {
   QUOTATIONS: 'bengkel_data_quotations',
   INVOICES: 'bengkel_data_invoices',
   ANGGARAN: 'bengkel_data_anggaran',
+  PAYROLL: 'bengkel_data_payroll',
   ADMINS: 'bengkel_data_admins'
 };
 
@@ -93,7 +94,7 @@ export async function triggerInitSheets(scriptUrl: string): Promise<string> {
  */
 export async function saveToGAS(
   scriptUrl: string, 
-  type: 'stok' | 'mutasi_stok' | 'mutasiStok' | 'ledger' | 'generalLedger' | 'hpp' | 'hppProduksi' | 'quotation' | 'quotations' | 'invoice' | 'invoices' | 'anggaran' | 'anggaranRealisasi' | 'admin' | 'admins' | string, 
+  type: 'stok' | 'mutasi_stok' | 'mutasiStok' | 'ledger' | 'generalLedger' | 'hpp' | 'hppProduksi' | 'quotation' | 'quotations' | 'invoice' | 'invoices' | 'anggaran' | 'anggaranRealisasi' | 'payroll' | 'payrollStaff' | 'payrollConfig' | 'admin' | 'admins' | string, 
   data: any
 ): Promise<ApiResponse> {
   if (!scriptUrl) {

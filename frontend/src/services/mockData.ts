@@ -7,7 +7,10 @@ import type {
   QuotationItem, 
   InvoiceItem, 
   MonthlyBudgetItem, 
-  AdminUser 
+  AdminUser,
+  PayrollConfig,
+  PayrollStaffMaster,
+  PayrollMonthlyItem
 } from '../types';
 
 // ==========================================
@@ -387,10 +390,108 @@ export const initialMutasi: MutasiStokItem[] = [
 // ==========================================
 export const initialHPP: HPPItem[] = [
   {
+    id_proyek: 'HPP-UNIT-001',
+    nama_proyek: 'Ambulance Standar',
+    klien: 'Katalog Unit Standar / Umum',
+    tipe_unit: 'Ambulance Standar (Gran Max / APV / Wuling)',
+    tanggal_mulai: '2026-11-01',
+    material_rows: [
+      {
+        id: 'MAT-STD-1',
+        kategori: 'Plat',
+        nama_material: 'Plat Besi SPHC & Stainless Dinding Dalam',
+        ukuran_spesifikasi: '1.2 x 2.4 m x 1.2 mm',
+        jumlah: 3,
+        satuan: 'Lembar',
+        harga_satuan: 950000,
+        total: 2850000
+      },
+      {
+        id: 'MAT-STD-2',
+        kategori: 'Besi',
+        nama_material: 'Besi Hollow Galvanis 40x40 Rangka Plafon & Lemari',
+        ukuran_spesifikasi: '40 x 40 x 1.6 mm (6 Meter)',
+        jumlah: 10,
+        satuan: 'Batang',
+        harga_satuan: 145000,
+        total: 1450000
+      },
+      {
+        id: 'MAT-STD-3',
+        kategori: 'Interior',
+        nama_material: 'Polywood 15mm + Vinyl Lantai Standar Medis',
+        ukuran_spesifikasi: 'Anti Slip & Mudah Dibersihkan',
+        jumlah: 1,
+        satuan: 'Lot',
+        harga_satuan: 3600000,
+        total: 3600000
+      },
+      {
+        id: 'MAT-STD-4',
+        kategori: 'Interior',
+        nama_material: 'Jok Pengiring & Lemari Peralatan Medis HPL',
+        ukuran_spesifikasi: 'Bangku Lipat 2 Penumpang + Kabinet',
+        jumlah: 1,
+        satuan: 'Set',
+        harga_satuan: 4200000,
+        total: 4200000
+      },
+      {
+        id: 'MAT-STD-5',
+        kategori: 'Komponen',
+        nama_material: 'Lightbar LED Merah-Merah + Sirine & Mic',
+        ukuran_spesifikasi: 'Standar Ambulans Jalan Raya',
+        jumlah: 1,
+        satuan: 'Set',
+        harga_satuan: 5500000,
+        total: 5500000
+      },
+      {
+        id: 'MAT-STD-6',
+        kategori: 'Komponen',
+        nama_material: 'Stretcher Standar + Tabung Oksigen 1m3 + Bracket',
+        ukuran_spesifikasi: 'Aluminium Stretcher + Regulator',
+        jumlah: 1,
+        satuan: 'Set',
+        harga_satuan: 11500000,
+        total: 11500000
+      }
+    ],
+    jasa_rows: [
+      {
+        id: 'JAS-STD-1',
+        nama_jasa: 'Jasa Fabrikasi Rangka & Pengelasan',
+        rincian_pekerjaan: 'Rangka plafon, sekat pengemudi & dudukan stretcher',
+        biaya_jasa: 4000000
+      },
+      {
+        id: 'JAS-STD-2',
+        nama_jasa: 'Jasa Pemasangan Interior & Kelistrikan',
+        rincian_pekerjaan: 'Lampu periksa LED, soket DC/AC & sirine',
+        biaya_jasa: 2500000
+      },
+      {
+        id: 'JAS-STD-3',
+        nama_jasa: 'Jasa Pengecatan & Stiker Logo Standar',
+        rincian_pekerjaan: 'Cat dasar, finishing & stiker reflektor standar',
+        biaya_jasa: 2800000
+      }
+    ],
+    biaya_material_total: 29100000,
+    biaya_jasa_total: 9300000,
+    biaya_overhead: 2500000,
+    biaya_srut_perizinan: 3500000,
+    total_hpp: 44400000,
+    target_jual: 55000000,
+    margin_persen: 23.9,
+    status_produksi: 'Selesai',
+    pic_admin: 'Admin D'
+  },
+  {
     id_proyek: 'HPP-ASA-001',
-    nama_proyek: 'Karoseri Ambulance VIP Deluxe',
+    nama_proyek: 'Ambulance VIP Deluxe',
     klien: 'PT Medika Nusantara Sejahtera',
-    tipe_unit: 'Wuling Mitra EV (Chassis)',
+    tipe_unit: 'Ambulance VIP (Wuling Mitra EV / HiAce)',
     tanggal_mulai: '2026-11-04',
     material_rows: [
       {
@@ -482,6 +583,68 @@ export const initialHPP: HPPItem[] = [
     target_jual: 75000000,
     margin_persen: 18.9,
     status_produksi: 'Dalam Pengerjaan',
+    pic_admin: 'Admin D'
+  },
+  {
+    id_proyek: 'HPP-UNIT-003',
+    nama_proyek: 'Mobil Box Aluminium Standar',
+    klien: 'Katalog Unit Box Logistik',
+    tipe_unit: 'Box Aluminium (Isuzu Traga / L300)',
+    tanggal_mulai: '2026-11-08',
+    material_rows: [
+      {
+        id: 'MAT-BOX-1',
+        kategori: 'Plat',
+        nama_material: 'Plat Aluminium Kulit Luar & Plat Bordes Lantai',
+        ukuran_spesifikasi: 'Tebal 1.2mm Dinding & 2.0mm Lantai',
+        jumlah: 6,
+        satuan: 'Lembar',
+        harga_satuan: 1250000,
+        total: 7500000
+      },
+      {
+        id: 'MAT-BOX-2',
+        kategori: 'Besi',
+        nama_material: 'Besi Hollow Galvanis & Kanal U Sasis Box',
+        ukuran_spesifikasi: '40x40 & Kanal UNP 65',
+        jumlah: 18,
+        satuan: 'Batang',
+        harga_satuan: 195000,
+        total: 3510000
+      },
+      {
+        id: 'MAT-BOX-3',
+        kategori: 'Komponen',
+        nama_material: 'Engsel Pintu Belakang, Handle & Karet Sealant',
+        ukuran_spesifikasi: 'Heavy Duty Anti Bocor',
+        jumlah: 1,
+        satuan: 'Set',
+        harga_satuan: 2450000,
+        total: 2450000
+      }
+    ],
+    jasa_rows: [
+      {
+        id: 'JAS-BOX-1',
+        nama_jasa: 'Jasa Perakitan Rangka, Rivet & Sealant Box',
+        rincian_pekerjaan: 'Las sasis box, pasang dinding aluminium & pintu belakang',
+        biaya_jasa: 4800000
+      },
+      {
+        id: 'JAS-BOX-2',
+        nama_jasa: 'Jasa Pengecatan & Lampu Dimensi Box',
+        rincian_pekerjaan: 'Epoxy, cat rangka bawah & lampu samping',
+        biaya_jasa: 1800000
+      }
+    ],
+    biaya_material_total: 13460000,
+    biaya_jasa_total: 6600000,
+    biaya_overhead: 1800000,
+    biaya_srut_perizinan: 3500000,
+    total_hpp: 25360000,
+    target_jual: 32000000,
+    margin_persen: 26.2,
+    status_produksi: 'Persiapan',
     pic_admin: 'Admin D'
   }
 ];
@@ -707,3 +870,303 @@ export const generateEmptyYearBudgets = (tahun: number): MonthlyBudgetItem[] => 
     keterangan: `Target anggaran bulan ${bulan} ${tahun}`
   }));
 };
+
+// ==========================================
+// 10. DATA MASTER & PAYROLL BULANAN
+// ==========================================
+export const initialPayrollConfig: PayrollConfig = {
+  tunjangan_tetap_default: 3500000, // Gaji tetap standar (tanpa input di form bulanan)
+  tarif_lembur_per_jam: 25000,      // Tarif lembur tetap per jam
+  tarif_uang_makan_harian: 30000    // Tarif default reimburse uang makan per hari
+};
+
+export const initialPayrollStaff: PayrollStaffMaster[] = [
+  {
+    id: 'EMP-01',
+    nama: 'Admin C',
+    jabatan: 'Staff Gudang & Material',
+    tunjangan_tetap: 3500000,
+    tunjangan_jabatan: 600000,
+    status: 'Aktif'
+  },
+  {
+    id: 'EMP-02',
+    nama: 'Admin D',
+    jabatan: 'Staff Estimator & HPP Produksi',
+    tunjangan_tetap: 3500000,
+    tunjangan_jabatan: 900000,
+    status: 'Aktif'
+  },
+  {
+    id: 'EMP-03',
+    nama: 'Admin E',
+    jabatan: 'Staff Penagihan & SPH',
+    tunjangan_tetap: 3500000,
+    tunjangan_jabatan: 750000,
+    status: 'Aktif'
+  },
+  {
+    id: 'EMP-04',
+    nama: 'Teknisi A',
+    jabatan: 'Kepala Tukang & Welder MIG',
+    tunjangan_tetap: 3500000,
+    tunjangan_jabatan: 1200000,
+    status: 'Aktif'
+  },
+  {
+    id: 'EMP-05',
+    nama: 'Teknisi B',
+    jabatan: 'Teknisi Interior & Cat Oven',
+    tunjangan_tetap: 3500000,
+    tunjangan_jabatan: 850000,
+    status: 'Aktif'
+  }
+];
+
+export const initialPayrollMonthly: PayrollMonthlyItem[] = [
+  // NOVEMBER 2026
+  {
+    id: 'PAY-2026-11-EMP01',
+    tahun: 2026,
+    bulan: 11,
+    nama_bulan: 'November',
+    staff_id: 'EMP-01',
+    nama_staff: 'Admin C',
+    jabatan: 'Staff Gudang & Material',
+    tunjangan_tetap: 3500000,
+    tunjangan_jabatan: 600000,
+    total_upah_tetap: 4100000,
+    transport_entries: [
+      { id: 'TR-1', tanggal: '2026-11-03', nominal: 45000, keterangan: 'Ambil material baut & sealant pakai motor pribadi' },
+      { id: 'TR-2', tanggal: '2026-11-11', nominal: 60000, keterangan: 'Antar surat jalan ke supplier plat' }
+    ],
+    makan_entries: [
+      { id: 'MK-1', tanggal: '2026-11-07', nominal: 30000, keterangan: 'Catering libur hari Sabtu' },
+      { id: 'MK-2', tanggal: '2026-11-14', nominal: 30000, keterangan: 'Catering tidak datang' }
+    ],
+    lembur_entries: [
+      { id: 'LB-1', tanggal: '2026-11-05', jumlah_jam: 2, tarif_per_jam: 25000, total: 50000, keterangan: 'Stock opname gudang plat malam' }
+    ],
+    insentif_entries: [],
+    total_transport: 105000,
+    total_uang_makan: 60000,
+    total_lembur: 50000,
+    total_insentif: 0,
+    total_upah_tidak_tetap: 215000,
+    total_gaji: 4315000,
+    status_bayar: 'Draft',
+    catatan: 'Reimburse transport & uang makan bulan November'
+  },
+  {
+    id: 'PAY-2026-11-EMP02',
+    tahun: 2026,
+    bulan: 11,
+    nama_bulan: 'November',
+    staff_id: 'EMP-02',
+    nama_staff: 'Admin D',
+    jabatan: 'Staff Estimator & HPP Produksi',
+    tunjangan_tetap: 3500000,
+    tunjangan_jabatan: 900000,
+    total_upah_tetap: 4400000,
+    transport_entries: [
+      { id: 'TR-3', tanggal: '2026-11-06', nominal: 75000, keterangan: 'Cek chassis di dealer Wuling' }
+    ],
+    makan_entries: [
+      { id: 'MK-3', tanggal: '2026-11-14', nominal: 30000, keterangan: 'Catering tidak datang' }
+    ],
+    lembur_entries: [
+      { id: 'LB-2', tanggal: '2026-11-08', jumlah_jam: 3, tarif_per_jam: 25000, total: 75000, keterangan: 'Hitung ulang HPP Ambulance Standar' },
+      { id: 'LB-3', tanggal: '2026-11-15', jumlah_jam: 2, tarif_per_jam: 25000, total: 50000, keterangan: 'Finishing cek kelengkapan SRUT' }
+    ],
+    insentif_entries: [
+      { id: 'IN-1', tanggal: '2026-11-18', nama_proyek: 'Ambulance Standar', nominal: 500000, keterangan: 'Bonus penyelesaian unit tepat waktu' }
+    ],
+    total_transport: 75000,
+    total_uang_makan: 30000,
+    total_lembur: 125000,
+    total_insentif: 500000,
+    total_upah_tidak_tetap: 730000,
+    total_gaji: 5130000,
+    status_bayar: 'Draft'
+  },
+  {
+    id: 'PAY-2026-11-EMP03',
+    tahun: 2026,
+    bulan: 11,
+    nama_bulan: 'November',
+    staff_id: 'EMP-03',
+    nama_staff: 'Admin E',
+    jabatan: 'Staff Penagihan & SPH',
+    tunjangan_tetap: 3500000,
+    tunjangan_jabatan: 750000,
+    total_upah_tetap: 4250000,
+    transport_entries: [
+      { id: 'TR-4', tanggal: '2026-11-12', nominal: 50000, keterangan: 'Antar dokumen faktur & SPH ke klien' }
+    ],
+    makan_entries: [],
+    lembur_entries: [],
+    insentif_entries: [
+      { id: 'IN-2', tanggal: '2026-11-18', nama_proyek: 'Ambulance Standar', nominal: 350000, keterangan: 'Bonus closing & pelunasan unit' }
+    ],
+    total_transport: 50000,
+    total_uang_makan: 0,
+    total_lembur: 0,
+    total_insentif: 350000,
+    total_upah_tidak_tetap: 400000,
+    total_gaji: 4650000,
+    status_bayar: 'Draft'
+  },
+  {
+    id: 'PAY-2026-11-EMP04',
+    tahun: 2026,
+    bulan: 11,
+    nama_bulan: 'November',
+    staff_id: 'EMP-04',
+    nama_staff: 'Teknisi A',
+    jabatan: 'Kepala Tukang & Welder MIG',
+    tunjangan_tetap: 3500000,
+    tunjangan_jabatan: 1200000,
+    total_upah_tetap: 4700000,
+    transport_entries: [],
+    makan_entries: [
+      { id: 'MK-4', tanggal: '2026-11-07', nominal: 30000, keterangan: 'Catering libur' },
+      { id: 'MK-5', tanggal: '2026-11-14', nominal: 30000, keterangan: 'Catering tidak datang' },
+      { id: 'MK-6', tanggal: '2026-11-21', nominal: 30000, keterangan: 'Catering tidak datang' }
+    ],
+    lembur_entries: [
+      { id: 'LB-4', tanggal: '2026-11-09', jumlah_jam: 4, tarif_per_jam: 25000, total: 100000, keterangan: 'Lembur las rangka Ambulance VIP' },
+      { id: 'LB-5', tanggal: '2026-11-16', jumlah_jam: 3, tarif_per_jam: 25000, total: 75000, keterangan: 'Pemasangan dudukan stretcher' }
+    ],
+    insentif_entries: [
+      { id: 'IN-3', tanggal: '2026-11-18', nama_proyek: 'Ambulance Standar', nominal: 750000, keterangan: 'Bonus produksi unit selesai' }
+    ],
+    total_transport: 0,
+    total_uang_makan: 90000,
+    total_lembur: 175000,
+    total_insentif: 750000,
+    total_upah_tidak_tetap: 1015000,
+    total_gaji: 5715000,
+    status_bayar: 'Draft'
+  },
+  {
+    id: 'PAY-2026-11-EMP05',
+    tahun: 2026,
+    bulan: 11,
+    nama_bulan: 'November',
+    staff_id: 'EMP-05',
+    nama_staff: 'Teknisi B',
+    jabatan: 'Teknisi Interior & Cat Oven',
+    tunjangan_tetap: 3500000,
+    tunjangan_jabatan: 850000,
+    total_upah_tetap: 4350000,
+    transport_entries: [
+      { id: 'TR-5', tanggal: '2026-11-10', nominal: 40000, keterangan: 'Beli thinner & amplas mendadak' }
+    ],
+    makan_entries: [
+      { id: 'MK-7', tanggal: '2026-11-14', nominal: 30000, keterangan: 'Catering tidak datang' }
+    ],
+    lembur_entries: [
+      { id: 'LB-6', tanggal: '2026-11-17', jumlah_jam: 3, tarif_per_jam: 25000, total: 75000, keterangan: 'Finishing cat oven unit Ambulance' }
+    ],
+    insentif_entries: [
+      { id: 'IN-4', tanggal: '2026-11-18', nama_proyek: 'Ambulance Standar', nominal: 600000, keterangan: 'Bonus finishing interior & cat selesai' }
+    ],
+    total_transport: 40000,
+    total_uang_makan: 30000,
+    total_lembur: 75000,
+    total_insentif: 600000,
+    total_upah_tidak_tetap: 745000,
+    total_gaji: 5095000,
+    status_bayar: 'Sudah Dibayar',
+    tanggal_bayar: '2026-11-25'
+  },
+  // OKTOBER 2026 (Riwayat Bulan Sebelumnya)
+  {
+    id: 'PAY-2026-10-EMP01',
+    tahun: 2026,
+    bulan: 10,
+    nama_bulan: 'Oktober',
+    staff_id: 'EMP-01',
+    nama_staff: 'Admin C',
+    jabatan: 'Staff Gudang & Material',
+    tunjangan_tetap: 3500000,
+    tunjangan_jabatan: 600000,
+    total_upah_tetap: 4100000,
+    transport_entries: [
+      { id: 'TR-101', tanggal: '2026-10-12', nominal: 50000, keterangan: 'Beli aksesoris kelistrikan' }
+    ],
+    makan_entries: [
+      { id: 'MK-101', tanggal: '2026-10-19', nominal: 30000, keterangan: 'Catering tidak datang' }
+    ],
+    lembur_entries: [],
+    insentif_entries: [],
+    total_transport: 50000,
+    total_uang_makan: 30000,
+    total_lembur: 0,
+    total_insentif: 0,
+    total_upah_tidak_tetap: 80000,
+    total_gaji: 4180000,
+    status_bayar: 'Sudah Dibayar',
+    tanggal_bayar: '2026-10-30'
+  },
+  {
+    id: 'PAY-2026-10-EMP02',
+    tahun: 2026,
+    bulan: 10,
+    nama_bulan: 'Oktober',
+    staff_id: 'EMP-02',
+    nama_staff: 'Admin D',
+    jabatan: 'Staff Estimator & HPP Produksi',
+    tunjangan_tetap: 3500000,
+    tunjangan_jabatan: 900000,
+    total_upah_tetap: 4400000,
+    transport_entries: [],
+    makan_entries: [
+      { id: 'MK-102', tanggal: '2026-10-19', nominal: 30000, keterangan: 'Catering tidak datang' }
+    ],
+    lembur_entries: [
+      { id: 'LB-101', tanggal: '2026-10-22', jumlah_jam: 2, tarif_per_jam: 25000, total: 50000, keterangan: 'Perhitungan RAB proyek baru' }
+    ],
+    insentif_entries: [
+      { id: 'IN-101', tanggal: '2026-10-28', nama_proyek: 'Box Aluminium Standar', nominal: 400000, keterangan: 'Bonus proyek selesai' }
+    ],
+    total_transport: 0,
+    total_uang_makan: 30000,
+    total_lembur: 50000,
+    total_insentif: 400000,
+    total_upah_tidak_tetap: 480000,
+    total_gaji: 4880000,
+    status_bayar: 'Sudah Dibayar',
+    tanggal_bayar: '2026-10-30'
+  },
+  {
+    id: 'PAY-2026-10-EMP04',
+    tahun: 2026,
+    bulan: 10,
+    nama_bulan: 'Oktober',
+    staff_id: 'EMP-04',
+    nama_staff: 'Teknisi A',
+    jabatan: 'Kepala Tukang & Welder MIG',
+    tunjangan_tetap: 3500000,
+    tunjangan_jabatan: 1200000,
+    total_upah_tetap: 4700000,
+    transport_entries: [],
+    makan_entries: [
+      { id: 'MK-103', tanggal: '2026-10-19', nominal: 30000, keterangan: 'Catering tidak datang' }
+    ],
+    lembur_entries: [
+      { id: 'LB-102', tanggal: '2026-10-24', jumlah_jam: 3, tarif_per_jam: 25000, total: 75000, keterangan: 'Lembur kejar target serah terima' }
+    ],
+    insentif_entries: [
+      { id: 'IN-102', tanggal: '2026-10-28', nama_proyek: 'Box Aluminium Standar', nominal: 600000, keterangan: 'Bonus penyelesaian tepat waktu' }
+    ],
+    total_transport: 0,
+    total_uang_makan: 30000,
+    total_lembur: 75000,
+    total_insentif: 600000,
+    total_upah_tidak_tetap: 705000,
+    total_gaji: 5405000,
+    status_bayar: 'Sudah Dibayar',
+    tanggal_bayar: '2026-10-30'
+  }
+];

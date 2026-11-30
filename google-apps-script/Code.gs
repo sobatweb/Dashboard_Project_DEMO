@@ -47,6 +47,8 @@ function doGet(e) {
           quotations: getSheetData(ss, 'Quotations'),
           invoices: getSheetData(ss, 'Invoices'),
           anggaranRealisasi: getSheetData(ss, 'Anggaran_Realisasi'),
+          payroll: getSheetData(ss, 'Payroll_Bulanan'),
+          payrollStaff: getSheetData(ss, 'Payroll_Staff'),
           admins: getSheetData(ss, 'Admins')
         }
       };
@@ -132,6 +134,14 @@ function handlePostPayload(ss, payload) {
     case 'anggaranRealisasi':
       sheetName = 'Anggaran_Realisasi';
       keyField = 'kode_anggaran';
+      break;
+    case 'payroll':
+      sheetName = 'Payroll_Bulanan';
+      keyField = 'id';
+      break;
+    case 'payrollStaff':
+      sheetName = 'Payroll_Staff';
+      keyField = 'id';
       break;
     case 'admins':
       sheetName = 'Admins';
@@ -431,6 +441,26 @@ function initSheets() {
     ['ADM-4', 'Admin D', 'admin.d@asakaroseri.com', 'Staff HPP', 'Aktif', '0812-0000-0004', 'D'],
     ['ADM-5', 'Admin E', 'admin.e@asakaroseri.com', 'Staff Invoice', 'Aktif', '0812-0000-0005', 'E']
   ]);
+
+  // 9. MASTER STAFF PAYROLL (TUNJANGAN TETAP & JABATAN)
+  setupSheet(ss, 'Payroll_Staff', [
+    'id', 'nama', 'jabatan', 'tunjangan_tetap', 'tunjangan_jabatan', 'status'
+  ], [
+    ['EMP-01', 'Admin C', 'Staff Gudang & Material', 3500000, 600000, 'Aktif'],
+    ['EMP-02', 'Admin D', 'Staff Estimator & HPP Produksi', 3500000, 900000, 'Aktif'],
+    ['EMP-03', 'Admin E', 'Staff Penagihan & SPH', 3500000, 750000, 'Aktif'],
+    ['EMP-04', 'Teknisi A', 'Kepala Tukang & Welder MIG', 3500000, 1200000, 'Aktif'],
+    ['EMP-05', 'Teknisi B', 'Teknisi Interior & Cat Oven', 3500000, 850000, 'Aktif']
+  ]);
+
+  // 10. PAYROLL BULANAN
+  setupSheet(ss, 'Payroll_Bulanan', [
+    'id', 'tahun', 'bulan', 'nama_bulan', 'staff_id', 'nama_staff', 'jabatan',
+    'tunjangan_tetap', 'tunjangan_jabatan', 'total_upah_tetap',
+    'transport_entries', 'makan_entries', 'lembur_entries', 'insentif_entries',
+    'total_transport', 'total_uang_makan', 'total_lembur', 'total_insentif',
+    'total_upah_tidak_tetap', 'total_gaji', 'status_bayar', 'tanggal_bayar'
+  ], []);
 
   return {
     success: true,

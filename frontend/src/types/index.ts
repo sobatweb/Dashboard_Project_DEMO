@@ -8,12 +8,13 @@ export type ActiveTab =
   | 'hpp' 
   | 'quotation' 
   | 'invoice' 
-  | 'anggaran' 
-  | 'admins' 
+  | 'anggaran'
+  | 'payroll'
+  | 'admins'
   | 'settings';
 
 export const ROLE_PERMISSIONS: Record<UserRole, ActiveTab[]> = {
-  'Owner': ['overview', 'stok', 'ledger', 'labarugi', 'hpp', 'quotation', 'invoice', 'anggaran', 'admins', 'settings'],
+  'Owner': ['overview', 'stok', 'ledger', 'labarugi', 'hpp', 'quotation', 'invoice', 'anggaran', 'payroll', 'admins', 'settings'],
   'Staff Inventory': ['stok'],
   'Staff HPP': ['hpp'],
   'Staff Invoice': ['quotation', 'invoice'],
@@ -204,3 +205,81 @@ export interface MonthlyBudgetItem {
 
 // Backward-compatibility alias
 export type AnggaranItem = MonthlyBudgetItem;
+
+// ==========================================
+// MODUL PAYROLL & UPAH BULANAN
+// ==========================================
+export interface PayrollConfig {
+  tunjangan_tetap_default: number; // Gaji tetap standar (tidak perlu input bulanan)
+  tarif_lembur_per_jam: number; // Nominal lembur tetap per jam
+  tarif_uang_makan_harian: number; // Nominal default uang makan saat catering tidak datang
+}
+
+export interface PayrollStaffMaster {
+  id: string;
+  nama: string;
+  jabatan: string;
+  tunjangan_tetap: number; // Tetap (otomatis)
+  tunjangan_jabatan: number; // Tetap per staff (berbeda tiap staff/jabatan)
+  status: 'Aktif' | 'Nonaktif';
+}
+
+export interface PayrollTransportEntry {
+  id: string;
+  tanggal: string; // YYYY-MM-DD (hari pakai duit sendiri)
+  nominal: number;
+  keterangan: string;
+}
+
+export interface PayrollMakanEntry {
+  id: string;
+  tanggal: string; // YYYY-MM-DD (hari catering tidak datang)
+  nominal: number;
+  keterangan: string;
+}
+
+export interface PayrollLemburEntry {
+  id: string;
+  tanggal: string; // YYYY-MM-DD
+  jumlah_jam: number; // Yang dihitung jam nya dalam satu hari
+  tarif_per_jam: number; // Nominal tetap per jam
+  total: number;
+  keterangan: string;
+}
+
+export interface PayrollInsentifEntry {
+  id: string;
+  tanggal: string; // YYYY-MM-DD
+  nama_proyek: string; // Bonus tiap project selesai
+  nominal: number;
+  keterangan: string;
+}
+
+export interface PayrollMonthlyItem {
+  id: string;
+  tahun: number;
+  bulan: number; // 1 - 12
+  nama_bulan: string;
+  staff_id: string;
+  nama_staff: string;
+  jabatan: string;
+  // Upah Tetap
+  tunjangan_tetap: number;
+  tunjangan_jabatan: number;
+  total_upah_tetap: number;
+  // Upah Tidak Tetap
+  transport_entries: PayrollTransportEntry[];
+  makan_entries: PayrollMakanEntry[];
+  lembur_entries: PayrollLemburEntry[];
+  insentif_entries: PayrollInsentifEntry[];
+  total_transport: number;
+  total_uang_makan: number;
+  total_lembur: number;
+  total_insentif: number;
+  total_upah_tidak_tetap: number;
+  // Total
+  total_gaji: number;
+  status_bayar: 'Draft' | 'Sudah Dibayar';
+  tanggal_bayar?: string;
+  catatan?: string;
+}

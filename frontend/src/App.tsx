@@ -14,6 +14,7 @@ import { HPPProduksiPage } from './pages/HPPProduksiPage';
 import { QuotationPage } from './pages/QuotationPage';
 import { InvoicePage } from './pages/InvoicePage';
 import { AnggaranPage } from './pages/AnggaranPage';
+import { PayrollPage } from './pages/PayrollPage';
 import { AdminPage } from './pages/AdminPage';
 import { SettingsPage } from './pages/SettingsPage';
 
@@ -42,6 +43,8 @@ const DashboardContent: React.FC = () => {
         return <InvoicePage />;
       case 'anggaran':
         return <AnggaranPage />;
+      case 'payroll':
+        return <PayrollPage />;
       case 'admins':
         return <AdminPage />;
       case 'settings':

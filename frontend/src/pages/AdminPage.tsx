@@ -132,7 +132,7 @@ export const AdminPage: React.FC = () => {
                 <th className="py-3 px-3 border-r border-slate-200">Buku Kas & Bank</th>
                 <th className="py-3 px-3 border-r border-slate-200">HPP Karoseri</th>
                 <th className="py-3 px-3 border-r border-slate-200">SPH & Invoice</th>
-                <th className="py-3 px-3 border-r border-slate-200">Anggaran Bulanan</th>
+                <th className="py-3 px-3 border-r border-slate-200">Anggaran & Payroll</th>
                 <th className="py-3 px-3">Laba / Rugi</th>
               </tr>
             </thead>
