@@ -37,6 +37,7 @@ import {
   testGASConnection
 } from '../services/api';
 import { APP_CONFIG } from '../config';
+import { getCurrentTimeWithSeconds, getCurrentDateTimeWithSeconds } from '../services/utils';
 
 interface NotificationState {
   message: string;
@@ -137,10 +138,24 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const [currentAdmin, setCurrentAdminState] = useState<AdminUser>(() => admins[0] || initialAdmins[0]);
 
-  // Master Kode Akun
+  // Master Kode Akun (v4: dengan detik waktu updated_at)
   const [accountCodeList, setAccountCodeList] = useState<AccountCode[]>(() => {
-    const saved = localStorage.getItem('asa_accounts_v3');
-    return saved ? JSON.parse(saved) : initialAccountCodes;
+    try {
+      const savedV4 = localStorage.getItem('asa_accounts_v4');
+      if (savedV4) return JSON.parse(savedV4);
+      const savedV3 = localStorage.getItem('asa_accounts_v3');
+      if (savedV3) {
+        const prev = JSON.parse(savedV3) as AccountCode[];
+        return prev.map((acc) => {
+          const mockMatch = initialAccountCodes.find((m) => m.kode === acc.kode);
+          return {
+            ...acc,
+            updated_at: acc.updated_at || mockMatch?.updated_at || '2026-11-01 08:00:00'
+          };
+        });
+      }
+    } catch {}
+    return initialAccountCodes;
   });
 
   // Stok Barang
@@ -155,10 +170,24 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return saved ? JSON.parse(saved) : initialMutasi;
   });
 
-  // Buku Besar (General Ledger)
+  // Buku Besar (General Ledger v4: dengan detik waktu HH:mm:ss)
   const [ledgerList, setLedgerList] = useState<LedgerItem[]>(() => {
-    const saved = localStorage.getItem('asa_ledger_v3');
-    return saved ? JSON.parse(saved) : initialLedger;
+    try {
+      const savedV4 = localStorage.getItem('asa_ledger_v4');
+      if (savedV4) return JSON.parse(savedV4);
+      const savedV3 = localStorage.getItem('asa_ledger_v3');
+      if (savedV3) {
+        const prev = JSON.parse(savedV3) as LedgerItem[];
+        return prev.map((trx) => {
+          const mockMatch = initialLedger.find((m) => m.id_transaksi === trx.id_transaksi);
+          if (mockMatch && !String(trx.tanggal).includes(':')) {
+            return { ...trx, tanggal: mockMatch.tanggal, waktu: mockMatch.waktu };
+          }
+          return trx;
+        });
+      }
+    } catch {}
+    return initialLedger;
   });
 
   // HPP Produksi (v4: Katalog Unit + Ambulance Standar)
@@ -247,10 +276,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Sync state ke LocalStorage
   useEffect(() => { localStorage.setItem('asa_admins_v4', JSON.stringify(admins)); }, [admins]);
-  useEffect(() => { localStorage.setItem('asa_accounts_v3', JSON.stringify(accountCodeList)); }, [accountCodeList]);
+  useEffect(() => { localStorage.setItem('asa_accounts_v4', JSON.stringify(accountCodeList)); }, [accountCodeList]);
   useEffect(() => { localStorage.setItem('asa_stok_v3', JSON.stringify(stokList)); }, [stokList]);
   useEffect(() => { localStorage.setItem('asa_mutasi_v3', JSON.stringify(mutasiList)); }, [mutasiList]);
-  useEffect(() => { localStorage.setItem('asa_ledger_v3', JSON.stringify(ledgerList)); }, [ledgerList]);
+  useEffect(() => { localStorage.setItem('asa_ledger_v4', JSON.stringify(ledgerList)); }, [ledgerList]);
   useEffect(() => { localStorage.setItem('asa_hpp_v4', JSON.stringify(hppList)); }, [hppList]);
   useEffect(() => { localStorage.setItem('asa_quotations_v3', JSON.stringify(quotationList)); }, [quotationList]);
   useEffect(() => { localStorage.setItem('asa_invoices_v3', JSON.stringify(invoiceList)); }, [invoiceList]);
@@ -329,13 +358,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // CRUD Actions
   const addAccountCode = (account: AccountCode) => {
-    const exists = accountCodeList.some(a => a.kode === account.kode);
+    const stampedAccount: AccountCode = {
+      ...account,
+      updated_at: account.updated_at || getCurrentDateTimeWithSeconds()
+    };
+    const exists = accountCodeList.some(a => a.kode === stampedAccount.kode);
     if (exists) {
-      setAccountCodeList(accountCodeList.map(a => a.kode === account.kode ? account : a));
+      setAccountCodeList(accountCodeList.map(a => a.kode === stampedAccount.kode ? stampedAccount : a));
     } else {
-      setAccountCodeList([...accountCodeList, account]);
+      setAccountCodeList([...accountCodeList, stampedAccount]);
     }
-    notify(`Kode Akun ${account.kode} (${account.nama}) berhasil disimpan!`, 'success');
+    notify(`Kode Akun ${stampedAccount.kode} (${stampedAccount.nama}) berhasil disimpan!`, 'success');
   };
 
   const addOrUpdateStok = async (item: StokItem) => {
@@ -391,14 +424,29 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const newSaldo = lastSaldo + Number(entry.kas_masuk) - Number(entry.kas_keluar);
     const newTrxId = `TRX-${new Date().getFullYear()}-${String(ledgerList.length + 1).padStart(3, '0')}`;
 
+    const nowSec = getCurrentTimeWithSeconds();
+    const rawTanggal = String(entry.tanggal || '').trim();
+    const hasTimeInTanggal = rawTanggal.includes(':');
+    const finalWaktu = entry.waktu
+      ? entry.waktu.length === 5
+        ? `${entry.waktu}:00`
+        : entry.waktu
+      : hasTimeInTanggal
+      ? rawTanggal.split(/\s+/)[1] || nowSec
+      : nowSec;
+    const dateOnly = rawTanggal.split(/\s+/)[0] || new Date().toISOString().split('T')[0];
+    const finalTanggal = hasTimeInTanggal ? rawTanggal : `${dateOnly} ${finalWaktu}`;
+
     const newLedgerItem: LedgerItem = {
       id_transaksi: newTrxId,
       ...entry,
+      tanggal: finalTanggal,
+      waktu: finalWaktu,
       saldo: newSaldo
     };
 
     setLedgerList([...ledgerList, newLedgerItem]);
-    notify(`Transaksi buku besar ${entry.deskripsi} berhasil dicatat!`, 'success');
+    notify(`Transaksi buku besar ${entry.deskripsi} (${finalWaktu}) berhasil dicatat!`, 'success');
 
     if (scriptUrl && isConnected) {
       await saveToGAS(scriptUrl, 'generalLedger', newLedgerItem);

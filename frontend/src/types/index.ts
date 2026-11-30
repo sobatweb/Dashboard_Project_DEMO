@@ -36,15 +36,17 @@ export interface AdminUser {
 export interface AccountCode {
   kode: string; // e.g. "1100-010"
   nama: string; // e.g. "Kas Kecil Workshop"
-  kategori: 'Kas' | 'Bank' | 'Piutang' | 'Hutang' | 'Modal' | 'Pendapatan' | 'Beban Pokok' | 'Beban Operasional';
+  kategori: 'Kas' | 'Bank' | 'Piutang' | 'Persediaan' | 'Hutang' | 'Modal' | 'Pendapatan' | 'Beban Pokok' | 'Beban Operasional' | 'Biaya';
   saldo_awal: number;
   keterangan?: string;
+  updated_at?: string; // Format YYYY-MM-DD HH:mm:ss
 }
 
 // Transaksi Buku Besar
 export interface LedgerItem {
   id_transaksi: string;
-  tanggal: string; // Format YYYY-MM-DD
+  tanggal: string; // Format YYYY-MM-DD atau YYYY-MM-DD HH:mm:ss
+  waktu?: string; // Format HH:mm:ss (detik waktu transaksi)
   kode_akun: string; // e.g. "1100-010"
   nama_akun: string; // e.g. "Kas Kecil Workshop"
   kategori: string;

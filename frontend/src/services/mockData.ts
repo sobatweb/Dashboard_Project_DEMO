@@ -79,15 +79,15 @@ export const initialAdmins: AdminUser[] = [
 // 2. MASTER KODE AKUN BUKU BESAR (FORMAT REAL CURRENCY)
 // ==========================================
 export const initialAccountCodes: AccountCode[] = [
-  { kode: '1100-00-010', nama: 'Kas Kecil', kategori: 'Kas', saldo_awal: 1500000, keterangan: 'Kas kecil operasional harian workshop' },
-  { kode: '1100-00-020', nama: 'Kas', kategori: 'Kas', saldo_awal: 10000000, keterangan: 'Kas tunai kantor PT Asa Karoseri' },
-  { kode: '1200-00-010', nama: 'Bank', kategori: 'Bank', saldo_awal: 50000000, keterangan: 'Rekening Giro BCA PT Asa Karoseri' },
-  { kode: '1300-00-010', nama: 'Piutang Giro', kategori: 'Piutang', saldo_awal: 0, keterangan: 'Piutang giro & cek mundur customer' },
-  { kode: '4100-00-010', nama: 'Pendapatan Karoseri', kategori: 'Pendapatan', saldo_awal: 0, keterangan: 'Hasil penjualan unit karoseri & modifikasi' },
-  { kode: '5100-00-010', nama: 'Bahan Baku Plat & Rangka', kategori: 'Beban Pokok', saldo_awal: 0, keterangan: 'Pembelian plat SS, plat bordes, dan hollow' },
-  { kode: '5200-00-010', nama: 'Upah Tukang & Welder', kategori: 'Beban Pokok', saldo_awal: 0, keterangan: 'Upah langsung perakitan karoseri' },
-  { kode: '6100-00-010', nama: 'Listrik, Air & Utilitas', kategori: 'Beban Operasional', saldo_awal: 0, keterangan: 'Biaya utilitas workshop pabrik' },
-  { kode: '6200-00-010', nama: 'Legalitas & Uji SRUT', kategori: 'Beban Operasional', saldo_awal: 0, keterangan: 'Sertifikat Registrasi Uji Tipe Dishub' }
+  { kode: '1100-00-010', nama: 'Kas Kecil', kategori: 'Kas', saldo_awal: 1500000, keterangan: 'Kas kecil operasional harian workshop', updated_at: '2026-11-01 08:00:12' },
+  { kode: '1100-00-020', nama: 'Kas', kategori: 'Kas', saldo_awal: 10000000, keterangan: 'Kas tunai kantor PT Asa Karoseri', updated_at: '2026-11-01 08:02:35' },
+  { kode: '1200-00-010', nama: 'Bank', kategori: 'Bank', saldo_awal: 50000000, keterangan: 'Rekening Giro BCA PT Asa Karoseri', updated_at: '2026-11-01 08:05:19' },
+  { kode: '1300-00-010', nama: 'Piutang Giro', kategori: 'Piutang', saldo_awal: 0, keterangan: 'Piutang giro & cek mundur customer', updated_at: '2026-11-01 08:07:44' },
+  { kode: '4100-00-010', nama: 'Pendapatan Karoseri', kategori: 'Pendapatan', saldo_awal: 0, keterangan: 'Hasil penjualan unit karoseri & modifikasi', updated_at: '2026-11-01 08:10:08' },
+  { kode: '5100-00-010', nama: 'Bahan Baku Plat & Rangka', kategori: 'Beban Pokok', saldo_awal: 0, keterangan: 'Pembelian plat SS, plat bordes, dan hollow', updated_at: '2026-11-01 08:11:50' },
+  { kode: '5200-00-010', nama: 'Upah Tukang & Welder', kategori: 'Beban Pokok', saldo_awal: 0, keterangan: 'Upah langsung perakitan karoseri', updated_at: '2026-11-01 08:13:27' },
+  { kode: '6100-00-010', nama: 'Listrik, Air & Utilitas', kategori: 'Beban Operasional', saldo_awal: 0, keterangan: 'Biaya utilitas workshop pabrik', updated_at: '2026-11-01 08:14:53' },
+  { kode: '6200-00-010', nama: 'Legalitas & Uji SRUT', kategori: 'Beban Operasional', saldo_awal: 0, keterangan: 'Sertifikat Registrasi Uji Tipe Dishub', updated_at: '2026-11-01 08:16:09' }
 ];
 
 // ==========================================
@@ -97,7 +97,8 @@ export const initialLedger: LedgerItem[] = [
   // Akun: 1100-00-010 Kas Kecil
   {
     id_transaksi: 'TRX-2026-001',
-    tanggal: '2026-11-01',
+    tanggal: '2026-11-01 08:32:14',
+    waktu: '08:32:14',
     kode_akun: '1100-00-010',
     nama_akun: 'Kas Kecil',
     kategori: 'Kas Kecil',
@@ -110,7 +111,8 @@ export const initialLedger: LedgerItem[] = [
   },
   {
     id_transaksi: 'TRX-2026-002',
-    tanggal: '2026-11-03',
+    tanggal: '2026-11-03 10:18:47',
+    waktu: '10:18:47',
     kode_akun: '1100-00-010',
     nama_akun: 'Kas Kecil',
     kategori: 'Kas Kecil',
@@ -123,7 +125,8 @@ export const initialLedger: LedgerItem[] = [
   },
   {
     id_transaksi: 'TRX-2026-003',
-    tanggal: '2026-11-06',
+    tanggal: '2026-11-06 19:05:33',
+    waktu: '19:05:33',
     kode_akun: '1100-00-010',
     nama_akun: 'Kas Kecil',
     kategori: 'Kas Kecil',
@@ -138,7 +141,8 @@ export const initialLedger: LedgerItem[] = [
   // Akun: 1100-00-020 Kas
   {
     id_transaksi: 'TRX-2026-004',
-    tanggal: '2026-11-02',
+    tanggal: '2026-11-02 11:24:08',
+    waktu: '11:24:08',
     kode_akun: '1100-00-020',
     nama_akun: 'Kas',
     kategori: 'Kas Tunai',
@@ -151,7 +155,8 @@ export const initialLedger: LedgerItem[] = [
   },
   {
     id_transaksi: 'TRX-2026-005',
-    tanggal: '2026-11-05',
+    tanggal: '2026-11-05 14:12:56',
+    waktu: '14:12:56',
     kode_akun: '1100-00-020',
     nama_akun: 'Kas',
     kategori: 'Kas Tunai',
@@ -166,7 +171,8 @@ export const initialLedger: LedgerItem[] = [
   // Akun: 1200-00-010 Bank
   {
     id_transaksi: 'TRX-2026-006',
-    tanggal: '2026-11-01',
+    tanggal: '2026-11-01 09:45:11',
+    waktu: '09:45:11',
     kode_akun: '1200-00-010',
     nama_akun: 'Bank',
     kategori: 'Bank BCA',
@@ -179,7 +185,8 @@ export const initialLedger: LedgerItem[] = [
   },
   {
     id_transaksi: 'TRX-2026-007',
-    tanggal: '2026-11-05',
+    tanggal: '2026-11-05 13:50:29',
+    waktu: '13:50:29',
     kode_akun: '1200-00-010',
     nama_akun: 'Bank',
     kategori: 'Bank BCA',
@@ -192,7 +199,8 @@ export const initialLedger: LedgerItem[] = [
   },
   {
     id_transaksi: 'TRX-2026-008',
-    tanggal: '2026-11-08',
+    tanggal: '2026-11-08 15:09:42',
+    waktu: '15:09:42',
     kode_akun: '1200-00-010',
     nama_akun: 'Bank',
     kategori: 'Bank BCA',
@@ -205,7 +213,8 @@ export const initialLedger: LedgerItem[] = [
   },
   {
     id_transaksi: 'TRX-2026-009',
-    tanggal: '2026-11-12',
+    tanggal: '2026-11-12 10:03:18',
+    waktu: '10:03:18',
     kode_akun: '1200-00-010',
     nama_akun: 'Bank',
     kategori: 'Bank BCA',
@@ -218,7 +227,8 @@ export const initialLedger: LedgerItem[] = [
   },
   {
     id_transaksi: 'TRX-2026-010',
-    tanggal: '2026-11-15',
+    tanggal: '2026-11-15 16:40:05',
+    waktu: '16:40:05',
     kode_akun: '1200-00-010',
     nama_akun: 'Bank',
     kategori: 'Bank BCA',

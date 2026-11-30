@@ -1,8 +1,8 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
-import { 
-  WalletCards, 
-  Plus, 
+import {
+  WalletCards,
+  Plus,
   Search,
   ArrowDownRight,
   ArrowUpRight,
@@ -10,10 +10,17 @@ import {
   BookOpen,
   Printer,
   List,
-  Layers
+  Layers,
+  Clock
 } from 'lucide-react';
 import type { AccountCode } from '../types';
-import { formatDateClean, formatRupiah, getTodayDateString } from '../services/utils';
+import {
+  formatDateTimeWithSeconds,
+  formatRupiah,
+  getTodayDateString,
+  getCurrentTimeWithSeconds,
+  getCurrentDateTimeWithSeconds
+} from '../services/utils';
 import { APP_CONFIG } from '../config';
 
 export const GeneralLedgerPage: React.FC = () => {
@@ -21,15 +28,26 @@ export const GeneralLedgerPage: React.FC = () => {
 
   const [selectedAkun, setSelectedAkun] = useState<string>('Semua');
   const [searchTerm, setSearchTerm] = useState('');
-  const [viewMode, setViewMode] = useState<'akun' | 'jurnal'>('akun');
-  
+  const [viewMode, setViewMode] = useState<'akun' | 'jurnal' | 'kode_akun'>('akun');
+
+  // Live Clock dengan Detik (Real-Time)
+  const [liveClock, setLiveClock] = useState<string>(() => getCurrentDateTimeWithSeconds());
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setLiveClock(getCurrentDateTimeWithSeconds());
+    }, 1000);
+    return () => clearInterval(timer);
+  }, []);
+
   // Modals
   const [isTrxModalOpen, setIsTrxModalOpen] = useState(false);
   const [isAccountModalOpen, setIsAccountModalOpen] = useState(false);
 
-  // Form State Transaksi Baru
-  const [trxData, setTrxData] = useState({
+  // Form State Transaksi Baru (dilengkapi waktu hingga detik HH:mm:ss)
+  const [trxData, setTrxData] = useState(() => ({
     tanggal: getTodayDateString(),
+    waktu: getCurrentTimeWithSeconds(),
     kode_akun: accountCodeList[0]?.kode || '1100-00-010',
     jenis: 'masuk' as 'masuk' | 'keluar',
     kategori: 'Pendapatan Karoseri',
@@ -37,7 +55,7 @@ export const GeneralLedgerPage: React.FC = () => {
     nominal: 0,
     bukti_nota: '',
     pic_admin: currentAdmin.name
-  });
+  }));
 
   // Form State Buat Kode Akun Baru
   const [newAccount, setNewAccount] = useState<AccountCode>({
@@ -49,12 +67,16 @@ export const GeneralLedgerPage: React.FC = () => {
   });
 
   // Filter list transaksi
-  const filteredList = ledgerList.filter(item => {
+  const filteredList = ledgerList.filter((item) => {
     const matchesAkun = selectedAkun === 'Semua' || item.kode_akun === selectedAkun;
-    const matchesSearch = item.deskripsi.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                          item.bukti_nota.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                          item.kategori.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                          (item.kode_akun && item.kode_akun.toLowerCase().includes(searchTerm.toLowerCase()));
+    const dt = formatDateTimeWithSeconds(item.tanggal, item.waktu);
+    const term = searchTerm.toLowerCase();
+    const matchesSearch =
+      item.deskripsi.toLowerCase().includes(term) ||
+      item.bukti_nota.toLowerCase().includes(term) ||
+      item.kategori.toLowerCase().includes(term) ||
+      dt.full.toLowerCase().includes(term) ||
+      (item.kode_akun && item.kode_akun.toLowerCase().includes(term));
     return matchesAkun && matchesSearch;
   });
 
@@ -68,11 +90,14 @@ export const GeneralLedgerPage: React.FC = () => {
     e.preventDefault();
     if (!trxData.deskripsi || trxData.nominal <= 0) return;
 
-    const matchedAccount = accountCodeList.find(a => a.kode === trxData.kode_akun);
+    const matchedAccount = accountCodeList.find((a) => a.kode === trxData.kode_akun);
     const nama_akun = matchedAccount ? matchedAccount.nama : trxData.kode_akun;
+    const rawTime = trxData.waktu || getCurrentTimeWithSeconds();
+    const waktuNormalized = rawTime.length === 5 ? `${rawTime}:00` : rawTime;
 
     await addLedgerEntry({
-      tanggal: trxData.tanggal,
+      tanggal: `${trxData.tanggal} ${waktuNormalized}`,
+      waktu: waktuNormalized,
       kode_akun: trxData.kode_akun,
       nama_akun,
       kategori: trxData.kategori,
@@ -86,6 +111,7 @@ export const GeneralLedgerPage: React.FC = () => {
     setIsTrxModalOpen(false);
     setTrxData({
       tanggal: getTodayDateString(),
+      waktu: getCurrentTimeWithSeconds(),
       kode_akun: accountCodeList[0]?.kode || '1100-00-010',
       jenis: 'masuk',
       kategori: 'Pendapatan Karoseri',
@@ -101,7 +127,10 @@ export const GeneralLedgerPage: React.FC = () => {
     e.preventDefault();
     if (!newAccount.kode || !newAccount.nama) return;
 
-    addAccountCode(newAccount);
+    addAccountCode({
+      ...newAccount,
+      updated_at: getCurrentDateTimeWithSeconds()
+    });
     setIsAccountModalOpen(false);
     setNewAccount({
       kode: '',
@@ -117,23 +146,28 @@ export const GeneralLedgerPage: React.FC = () => {
   };
 
   // Accounts to display in grouped mode
-  const displayedAccounts = accountCodeList.filter(acc => 
-    selectedAkun === 'Semua' || acc.kode === selectedAkun
+  const displayedAccounts = accountCodeList.filter(
+    (acc) => selectedAkun === 'Semua' || acc.kode === selectedAkun
   );
 
   return (
     <div className="space-y-6">
-      
       {/* Top Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-slate-200">
         <div>
           <h2 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight flex items-center gap-2">
             <WalletCards className="w-6 h-6 text-slate-800" />
-            Buku Besar Kas & Bank (General Ledger)
+            Buku Besar Kas & Bank & Kode Akun
           </h2>
-          <p className="text-xs sm:text-sm text-slate-600 mt-1 font-medium">
-            Format Ledger Real Currency & Master Kode Akun • {APP_CONFIG.COMPANY_NAME}
-          </p>
+          <div className="flex flex-wrap items-center gap-2 mt-1">
+            <p className="text-xs sm:text-sm text-slate-600 font-medium">
+              Format Ledger Real Currency & Master Kode Akun • {APP_CONFIG.COMPANY_NAME}
+            </p>
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg bg-slate-900 text-white font-mono text-xs font-bold shadow-xs">
+              <Clock className="w-3.5 h-3.5 text-emerald-400" />
+              {liveClock} WIB
+            </span>
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -158,7 +192,12 @@ export const GeneralLedgerPage: React.FC = () => {
           {/* Tombol Catat Transaksi */}
           <button
             onClick={() => {
-              setTrxData(prev => ({ ...prev, pic_admin: currentAdmin.name }));
+              setTrxData((prev) => ({
+                ...prev,
+                tanggal: getTodayDateString(),
+                waktu: getCurrentTimeWithSeconds(),
+                pic_admin: currentAdmin.name
+              }));
               setIsTrxModalOpen(true);
             }}
             className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-bold shadow-xs transition cursor-pointer"
@@ -169,19 +208,19 @@ export const GeneralLedgerPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Daftar Kode Akun Tersedia (Pill Bar) */}
+      {/* Daftar Kode Akun Tersedia (Pill Bar dengan Info Detik Waktu) */}
       <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs space-y-2">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
             <BookOpen className="w-4 h-4 text-blue-600" />
             Master Kode Akun Aktif:
           </span>
           <span className="text-xs text-slate-500 font-medium">
-            Total {accountCodeList.length} Akun Terdaftar
+            Total {accountCodeList.length} Akun Terdaftar • Waktu Laporan: <strong className="font-mono text-slate-800">{liveClock}</strong>
           </span>
         </div>
         <div className="flex flex-wrap gap-2 pt-1">
-          <button 
+          <button
             onClick={() => setSelectedAkun('Semua')}
             className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition cursor-pointer ${
               selectedAkun === 'Semua'
@@ -191,20 +230,28 @@ export const GeneralLedgerPage: React.FC = () => {
           >
             Semua Akun
           </button>
-          {accountCodeList.map((acc) => (
-            <button 
-              key={acc.kode}
-              onClick={() => setSelectedAkun(selectedAkun === acc.kode ? 'Semua' : acc.kode)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition cursor-pointer flex items-center gap-2 ${
-                selectedAkun === acc.kode 
-                  ? 'bg-slate-900 text-white border-slate-900 shadow-xs'
-                  : 'bg-slate-50 text-slate-800 border-slate-200 hover:border-slate-300'
-              }`}
-            >
-              <span className="font-mono font-bold text-blue-600">{acc.kode}</span>
-              <span>{acc.nama}</span>
-            </button>
-          ))}
+          {accountCodeList.map((acc) => {
+            const accDt = formatDateTimeWithSeconds(acc.updated_at || '2026-11-01 08:00:00');
+            const isSelected = selectedAkun === acc.kode;
+            return (
+              <button
+                key={acc.kode}
+                onClick={() => setSelectedAkun(isSelected ? 'Semua' : acc.kode)}
+                title={`Waktu Update Kode Akun: ${accDt.full}`}
+                className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition cursor-pointer flex items-center gap-2 ${
+                  isSelected
+                    ? 'bg-slate-900 text-white border-slate-900 shadow-xs'
+                    : 'bg-slate-50 text-slate-800 border-slate-200 hover:border-slate-300'
+                }`}
+              >
+                <span className={`font-mono font-bold ${isSelected ? 'text-blue-300' : 'text-blue-600'}`}>{acc.kode}</span>
+                <span>{acc.nama}</span>
+                <span className={`font-mono text-[10px] ${isSelected ? 'text-slate-300' : 'text-slate-400'}`}>
+                  ({accDt.timePart})
+                </span>
+              </button>
+            );
+          })}
         </div>
       </div>
 
@@ -252,26 +299,26 @@ export const GeneralLedgerPage: React.FC = () => {
               {formatRupiah(endingBalance)}
             </h3>
           </div>
-          <p className="text-xs text-slate-500 font-medium mt-1.5">Total saldo di kas & rekening bank</p>
+          <p className="text-xs text-slate-500 font-medium mt-1.5 font-mono">Per {liveClock} WIB</p>
         </div>
       </div>
 
       {/* Filter & View Mode Switcher */}
-      <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs flex flex-col sm:flex-row items-center justify-between gap-3">
-        <div className="relative w-full sm:w-80">
+      <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs flex flex-col lg:flex-row items-center justify-between gap-3">
+        <div className="relative w-full lg:w-80">
           <Search className="w-4 h-4 absolute left-3.5 top-3 text-slate-400" />
           <input
             type="text"
-            placeholder="Cari transaksi, bukti nota, uraian..."
+            placeholder="Cari transaksi, jam/detik, nota, uraian..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 text-xs sm:text-sm font-medium focus:ring-2 focus:ring-blue-500"
           />
         </div>
 
-        <div className="flex items-center gap-2 w-full sm:w-auto">
+        <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto">
           {/* Mode Switcher */}
-          <div className="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200 text-xs font-bold">
+          <div className="flex flex-wrap items-center bg-slate-100 p-1 rounded-xl border border-slate-200 text-xs font-bold">
             <button
               onClick={() => setViewMode('akun')}
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition cursor-pointer ${
@@ -290,6 +337,15 @@ export const GeneralLedgerPage: React.FC = () => {
               <List className="w-3.5 h-3.5" />
               Tabel Jurnal
             </button>
+            <button
+              onClick={() => setViewMode('kode_akun')}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition cursor-pointer ${
+                viewMode === 'kode_akun' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Tag className="w-3.5 h-3.5" />
+              Laporan Kode Akun
+            </button>
           </div>
 
           <select
@@ -307,14 +363,18 @@ export const GeneralLedgerPage: React.FC = () => {
         </div>
       </div>
 
-      {/* VIEW 1: FORMAT REAL CURRENCY (Sesuai Foto / Standar Akuntansi) */}
+      {/* VIEW 1: FORMAT REAL CURRENCY (Per Kode Akun Lengkap dengan Detik Waktu) */}
       {viewMode === 'akun' && (
         <div className="space-y-6">
           {displayedAccounts.map((account) => {
-            const accTransactions = ledgerList.filter(item => {
+            const accTransactions = ledgerList.filter((item) => {
               const match = item.kode_akun === account.kode;
-              const matchesSearch = item.deskripsi.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                                    item.bukti_nota.toLowerCase().includes(searchTerm.toLowerCase());
+              const dt = formatDateTimeWithSeconds(item.tanggal, item.waktu);
+              const term = searchTerm.toLowerCase();
+              const matchesSearch =
+                item.deskripsi.toLowerCase().includes(term) ||
+                item.bukti_nota.toLowerCase().includes(term) ||
+                dt.full.toLowerCase().includes(term);
               return match && matchesSearch;
             });
 
@@ -323,14 +383,15 @@ export const GeneralLedgerPage: React.FC = () => {
             const accCredit = accTransactions.reduce((acc, curr) => acc + (Number(curr.kas_keluar) || 0), 0);
             const mutation = accDebit - accCredit;
             const accEndingBalance = initialBalance + mutation;
+            const accTimestamp = formatDateTimeWithSeconds(account.updated_at || '2026-11-01 08:00:00');
 
             let runningBal = initialBalance;
 
             return (
               <div key={account.kode} className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
-                {/* Account Header Strip (Sesuai Foto Ledger - Real Currency) */}
-                <div className="bg-slate-100 px-5 py-3 border-b border-slate-200 flex items-center justify-between">
-                  <div className="flex items-center gap-3">
+                {/* Account Header Strip */}
+                <div className="bg-slate-100 px-5 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-3">
                     <span className="font-mono font-black text-blue-700 text-sm sm:text-base">
                       {account.kode}
                     </span>
@@ -341,9 +402,15 @@ export const GeneralLedgerPage: React.FC = () => {
                       {account.kategori}
                     </span>
                   </div>
-                  <span className="font-mono font-bold text-slate-600 text-xs sm:text-sm">
-                    IDR
-                  </span>
+                  <div className="flex items-center gap-3">
+                    <span className="font-mono text-[11px] text-slate-500 flex items-center gap-1">
+                      <Clock className="w-3 h-3 text-slate-400" />
+                      Terdaftar: <strong className="text-slate-700">{accTimestamp.full}</strong>
+                    </span>
+                    <span className="font-mono font-bold text-slate-600 text-xs sm:text-sm">
+                      IDR
+                    </span>
+                  </div>
                 </div>
 
                 {/* Table Per Akun */}
@@ -351,7 +418,7 @@ export const GeneralLedgerPage: React.FC = () => {
                   <table className="w-full text-left text-xs sm:text-sm border-collapse">
                     <thead>
                       <tr className="bg-white text-slate-600 border-b border-slate-200 text-xs">
-                        <th className="py-2.5 px-4 font-semibold w-28">Date</th>
+                        <th className="py-2.5 px-4 font-semibold w-44">Date & Time (Detik)</th>
                         <th className="py-2.5 px-4 font-semibold w-16">Tp</th>
                         <th className="py-2.5 px-4 font-semibold w-28">Ref. No.</th>
                         <th className="py-2.5 px-4 font-semibold">Description</th>
@@ -383,11 +450,15 @@ export const GeneralLedgerPage: React.FC = () => {
                           const credit = Number(trx.kas_keluar) || 0;
                           runningBal = runningBal + debit - credit;
                           const tp = debit > 0 ? 'CR' : 'CD';
+                          const dt = formatDateTimeWithSeconds(trx.tanggal, trx.waktu);
 
                           return (
                             <tr key={trx.id_transaksi} className="hover:bg-slate-50/80 transition">
                               <td className="py-2.5 px-4 text-slate-700 whitespace-nowrap">
-                                {formatDateClean(trx.tanggal)}
+                                <span className="font-semibold text-slate-900">{dt.datePart}</span>{' '}
+                                <span className="text-[11px] bg-slate-100 text-blue-700 font-bold px-1.5 py-0.5 rounded border border-slate-200">
+                                  {dt.timePart}
+                                </span>
                               </td>
                               <td className="py-2.5 px-4 font-bold text-slate-500">
                                 {tp}
@@ -415,7 +486,7 @@ export const GeneralLedgerPage: React.FC = () => {
                   </table>
                 </div>
 
-                {/* Account Footer Summary (Sesuai Foto) */}
+                {/* Account Footer Summary */}
                 <div className="bg-slate-50 px-5 py-3 border-t border-slate-200 text-xs sm:text-sm font-semibold flex flex-col md:flex-row justify-between gap-2">
                   <div className="space-y-1">
                     <div className="flex items-center gap-2">
@@ -442,7 +513,6 @@ export const GeneralLedgerPage: React.FC = () => {
                     </div>
                   </div>
                 </div>
-
               </div>
             );
           })}
@@ -456,7 +526,7 @@ export const GeneralLedgerPage: React.FC = () => {
             <table className="w-full text-left text-xs sm:text-sm border-collapse">
               <thead>
                 <tr className="bg-slate-900 text-white">
-                  <th className="py-3.5 px-4 font-bold border-r border-slate-700 w-28">Tanggal</th>
+                  <th className="py-3.5 px-4 font-bold border-r border-slate-700 w-44">Tanggal & Waktu (Detik)</th>
                   <th className="py-3.5 px-4 font-bold border-r border-slate-700 w-32">Kode Akun</th>
                   <th className="py-3.5 px-4 font-bold border-r border-slate-700">Nama Akun</th>
                   <th className="py-3.5 px-4 font-bold border-r border-slate-700 w-32">No. Bukti</th>
@@ -475,37 +545,43 @@ export const GeneralLedgerPage: React.FC = () => {
                     </td>
                   </tr>
                 ) : (
-                  filteredList.map((item) => (
-                    <tr key={item.id_transaksi} className="hover:bg-slate-50/80 transition">
-                      <td className="py-3.5 px-4 font-mono font-medium text-slate-800 border-r border-slate-100 whitespace-nowrap">
-                        {formatDateClean(item.tanggal)}
-                      </td>
-                      <td className="py-3.5 px-4 font-mono font-bold text-blue-700 border-r border-slate-100 whitespace-nowrap">
-                        {item.kode_akun || '-'}
-                      </td>
-                      <td className="py-3.5 px-4 text-slate-800 font-medium border-r border-slate-100 whitespace-nowrap">
-                        {item.nama_akun || item.kategori}
-                      </td>
-                      <td className="py-3.5 px-4 font-mono text-xs font-semibold text-slate-600 border-r border-slate-100 whitespace-nowrap">
-                        {item.bukti_nota}
-                      </td>
-                      <td className="py-3.5 px-4 font-medium text-slate-900 border-r border-slate-100">
-                        {item.deskripsi}
-                      </td>
-                      <td className="py-3.5 px-4 text-right font-bold text-emerald-700 border-r border-slate-100 whitespace-nowrap">
-                        {Number(item.kas_masuk) > 0 ? formatRupiah(item.kas_masuk) : '-'}
-                      </td>
-                      <td className="py-3.5 px-4 text-right font-bold text-rose-700 border-r border-slate-100 whitespace-nowrap">
-                        {Number(item.kas_keluar) > 0 ? formatRupiah(item.kas_keluar) : '-'}
-                      </td>
-                      <td className="py-3.5 px-4 text-right font-black text-slate-900 border-r border-slate-100 whitespace-nowrap">
-                        {formatRupiah(item.saldo)}
-                      </td>
-                      <td className="py-3.5 px-4 text-xs font-semibold text-slate-600 whitespace-nowrap">
-                        {item.pic_admin}
-                      </td>
-                    </tr>
-                  ))
+                  filteredList.map((item) => {
+                    const dt = formatDateTimeWithSeconds(item.tanggal, item.waktu);
+                    return (
+                      <tr key={item.id_transaksi} className="hover:bg-slate-50/80 transition">
+                        <td className="py-3.5 px-4 font-mono font-medium text-slate-800 border-r border-slate-100 whitespace-nowrap">
+                          <span className="font-bold text-slate-900">{dt.datePart}</span>{' '}
+                          <span className="text-[11px] bg-blue-50 text-blue-700 font-bold px-1.5 py-0.5 rounded border border-blue-200">
+                            {dt.timePart}
+                          </span>
+                        </td>
+                        <td className="py-3.5 px-4 font-mono font-bold text-blue-700 border-r border-slate-100 whitespace-nowrap">
+                          {item.kode_akun || '-'}
+                        </td>
+                        <td className="py-3.5 px-4 text-slate-800 font-medium border-r border-slate-100 whitespace-nowrap">
+                          {item.nama_akun || item.kategori}
+                        </td>
+                        <td className="py-3.5 px-4 font-mono text-xs font-semibold text-slate-600 border-r border-slate-100 whitespace-nowrap">
+                          {item.bukti_nota}
+                        </td>
+                        <td className="py-3.5 px-4 font-medium text-slate-900 border-r border-slate-100">
+                          {item.deskripsi}
+                        </td>
+                        <td className="py-3.5 px-4 text-right font-bold text-emerald-700 border-r border-slate-100 whitespace-nowrap">
+                          {Number(item.kas_masuk) > 0 ? formatRupiah(item.kas_masuk) : '-'}
+                        </td>
+                        <td className="py-3.5 px-4 text-right font-bold text-rose-700 border-r border-slate-100 whitespace-nowrap">
+                          {Number(item.kas_keluar) > 0 ? formatRupiah(item.kas_keluar) : '-'}
+                        </td>
+                        <td className="py-3.5 px-4 text-right font-black text-slate-900 border-r border-slate-100 whitespace-nowrap">
+                          {formatRupiah(item.saldo)}
+                        </td>
+                        <td className="py-3.5 px-4 text-xs font-semibold text-slate-600 whitespace-nowrap">
+                          {item.pic_admin}
+                        </td>
+                      </tr>
+                    );
+                  })
                 )}
               </tbody>
             </table>
@@ -513,11 +589,88 @@ export const GeneralLedgerPage: React.FC = () => {
         </div>
       )}
 
-      {/* Modal 1: Catat Transaksi Baru */}
+      {/* VIEW 3: LAPORAN MASTER KODE AKUN (DENGAN DETIK WAKTU) */}
+      {viewMode === 'kode_akun' && (
+        <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+          <div className="px-5 py-3.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+            <h3 className="font-bold text-slate-900 text-sm">
+              Laporan Master Kode Akun & Rekap Saldo ({displayedAccounts.length} Akun)
+            </h3>
+            <span className="font-mono text-xs text-slate-600">
+              Posisi per: <strong>{liveClock} WIB</strong>
+            </span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs sm:text-sm border-collapse">
+              <thead>
+                <tr className="bg-slate-900 text-white">
+                  <th className="py-3.5 px-4 font-bold border-r border-slate-700 w-36">Kode Akun</th>
+                  <th className="py-3.5 px-4 font-bold border-r border-slate-700">Nama Akun</th>
+                  <th className="py-3.5 px-3 font-bold border-r border-slate-700 w-36">Kategori</th>
+                  <th className="py-3.5 px-4 font-bold border-r border-slate-700 w-44">Waktu Update (Detik)</th>
+                  <th className="py-3.5 px-4 font-bold text-right border-r border-slate-700 w-36">Saldo Awal</th>
+                  <th className="py-3.5 px-4 font-bold text-right border-r border-slate-700 w-36">Mutasi Bersih</th>
+                  <th className="py-3.5 px-4 font-bold text-right border-r border-slate-700 w-36">Saldo Akhir</th>
+                  <th className="py-3.5 px-4 font-bold">Keterangan</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {displayedAccounts.map((acc) => {
+                  const accTrx = ledgerList.filter((t) => t.kode_akun === acc.kode);
+                  const deb = accTrx.reduce((s, t) => s + (Number(t.kas_masuk) || 0), 0);
+                  const cred = accTrx.reduce((s, t) => s + (Number(t.kas_keluar) || 0), 0);
+                  const mut = deb - cred;
+                  const endBal = (acc.saldo_awal || 0) + mut;
+                  const dt = formatDateTimeWithSeconds(acc.updated_at || '2026-11-01 08:00:00');
+
+                  return (
+                    <tr key={acc.kode} className="hover:bg-slate-50/80 transition">
+                      <td className="py-3 px-4 font-mono font-black text-blue-700 border-r border-slate-100 whitespace-nowrap">
+                        {acc.kode}
+                      </td>
+                      <td className="py-3 px-4 font-bold text-slate-900 border-r border-slate-100 whitespace-nowrap">
+                        {acc.nama}
+                      </td>
+                      <td className="py-3 px-3 border-r border-slate-100 whitespace-nowrap">
+                        <span className="inline-block px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 text-xs font-semibold">
+                          {acc.kategori}
+                        </span>
+                      </td>
+                      <td className="py-3 px-4 font-mono text-xs border-r border-slate-100 whitespace-nowrap">
+                        <span className="font-bold text-slate-900">{dt.datePart}</span>{' '}
+                        <span className="bg-blue-50 text-blue-700 font-bold px-1.5 py-0.5 rounded border border-blue-200">
+                          {dt.timePart}
+                        </span>
+                      </td>
+                      <td className="py-3 px-4 text-right font-mono font-semibold text-slate-800 border-r border-slate-100 whitespace-nowrap">
+                        {formatRupiah(acc.saldo_awal)}
+                      </td>
+                      <td
+                        className={`py-3 px-4 text-right font-mono font-bold border-r border-slate-100 whitespace-nowrap ${
+                          mut >= 0 ? 'text-emerald-700' : 'text-rose-700'
+                        }`}
+                      >
+                        {mut >= 0 ? `+ ${formatRupiah(mut)}` : formatRupiah(mut)}
+                      </td>
+                      <td className="py-3 px-4 text-right font-mono font-black text-slate-900 border-r border-slate-100 whitespace-nowrap">
+                        {formatRupiah(endBal)}
+                      </td>
+                      <td className="py-3 px-4 text-xs text-slate-600">
+                        {acc.keterangan || '-'}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* Modal 1: Catat Transaksi Baru (Dilengkapi Input Jam:Menit:Detik) */}
       {isTrxModalOpen && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
           <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl border border-slate-200 animate-in fade-in max-h-[92vh] overflow-y-auto">
-            
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 mb-4">
               <h3 className="text-base sm:text-lg font-black text-slate-900 flex items-center gap-2">
                 <WalletCards className="w-5 h-5 text-blue-600" />
@@ -538,40 +691,59 @@ export const GeneralLedgerPage: React.FC = () => {
                   <input
                     type="date"
                     required
-                    min={getTodayDateString()}
                     value={trxData.tanggal}
                     onChange={(e) => setTrxData({ ...trxData, tanggal: e.target.value })}
                     className="w-full p-2.5 rounded-xl border border-slate-300 font-semibold"
                   />
-                  <p className="text-[11px] text-slate-500 mt-0.5">Tanggal berlaku per hari ini & seterusnya</p>
                 </div>
 
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">Jenis Mutasi *</label>
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block font-bold text-slate-700">Waktu & Detik (HH:mm:ss) *</label>
                     <button
                       type="button"
-                      onClick={() => setTrxData({ ...trxData, jenis: 'masuk' })}
-                      className={`py-2.5 rounded-xl font-bold text-xs transition cursor-pointer border ${
-                        trxData.jenis === 'masuk'
-                          ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
-                          : 'bg-slate-50 text-slate-700 border-slate-300'
-                      }`}
+                      onClick={() => setTrxData({ ...trxData, waktu: getCurrentTimeWithSeconds() })}
+                      className="text-[11px] font-bold text-blue-600 hover:underline cursor-pointer"
                     >
-                      Debit (Masuk)
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setTrxData({ ...trxData, jenis: 'keluar' })}
-                      className={`py-2.5 rounded-xl font-bold text-xs transition cursor-pointer border ${
-                        trxData.jenis === 'keluar'
-                          ? 'bg-rose-600 text-white border-rose-600 shadow-xs'
-                          : 'bg-slate-50 text-slate-700 border-slate-300'
-                      }`}
-                    >
-                      Kredit (Keluar)
+                      Set Sekarang
                     </button>
                   </div>
+                  <input
+                    type="time"
+                    step="1"
+                    required
+                    value={trxData.waktu}
+                    onChange={(e) => setTrxData({ ...trxData, waktu: e.target.value })}
+                    className="w-full p-2.5 rounded-xl border border-slate-300 font-mono font-bold text-blue-900"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Jenis Mutasi *</label>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setTrxData({ ...trxData, jenis: 'masuk' })}
+                    className={`py-2.5 rounded-xl font-bold text-xs transition cursor-pointer border ${
+                      trxData.jenis === 'masuk'
+                        ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                        : 'bg-slate-50 text-slate-700 border-slate-300'
+                    }`}
+                  >
+                    Debit (Masuk)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTrxData({ ...trxData, jenis: 'keluar' })}
+                    className={`py-2.5 rounded-xl font-bold text-xs transition cursor-pointer border ${
+                      trxData.jenis === 'keluar'
+                        ? 'bg-rose-600 text-white border-rose-600 shadow-xs'
+                        : 'bg-slate-50 text-slate-700 border-slate-300'
+                    }`}
+                  >
+                    Kredit (Keluar)
+                  </button>
                 </div>
               </div>
 
@@ -643,7 +815,6 @@ export const GeneralLedgerPage: React.FC = () => {
                 </button>
               </div>
             </form>
-
           </div>
         </div>
       )}
@@ -652,7 +823,6 @@ export const GeneralLedgerPage: React.FC = () => {
       {isAccountModalOpen && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
           <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-200 animate-in fade-in">
-            
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 mb-4">
               <h3 className="text-base sm:text-lg font-black text-slate-900 flex items-center gap-2">
                 <Tag className="w-5 h-5 text-blue-600" />
@@ -667,6 +837,14 @@ export const GeneralLedgerPage: React.FC = () => {
             </div>
 
             <form onSubmit={handleSubmitNewAccount} className="space-y-4 text-xs sm:text-sm">
+              <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between text-xs">
+                <span className="text-slate-600 font-medium flex items-center gap-1.5">
+                  <Clock className="w-3.5 h-3.5 text-blue-600" />
+                  Waktu Pencatatan:
+                </span>
+                <span className="font-mono font-bold text-slate-900">{liveClock} WIB</span>
+              </div>
+
               <div>
                 <label className="block font-bold text-slate-700 mb-1">Nomor Kode Akun *</label>
                 <input
@@ -707,6 +885,8 @@ export const GeneralLedgerPage: React.FC = () => {
                     <option value="Hutang">Hutang</option>
                     <option value="Modal">Modal</option>
                     <option value="Pendapatan">Pendapatan</option>
+                    <option value="Beban Pokok">Beban Pokok</option>
+                    <option value="Beban Operasional">Beban Operasional</option>
                     <option value="Biaya">Biaya</option>
                   </select>
                 </div>
@@ -750,11 +930,9 @@ export const GeneralLedgerPage: React.FC = () => {
                 </button>
               </div>
             </form>
-
           </div>
         </div>
       )}
-
     </div>
   );
 };

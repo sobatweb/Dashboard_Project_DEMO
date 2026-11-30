@@ -9,7 +9,7 @@ import {
   CheckCircle2, 
   FileText
 } from 'lucide-react';
-import { formatDateClean, formatRupiah } from '../services/utils';
+import { formatDateTimeWithSeconds, formatRupiah } from '../services/utils';
 import { APP_CONFIG } from '../config';
 import { ROLE_PERMISSIONS } from '../types';
 
@@ -228,7 +228,7 @@ export const OverviewPage: React.FC = () => {
                 <div>
                   <p className="font-bold text-slate-900">{trx.deskripsi}</p>
                   <p className="text-[11px] text-slate-500 font-medium mt-0.5">
-                    {formatDateClean(trx.tanggal)} • {trx.nama_akun || trx.kode_akun} • PIC: {trx.pic_admin}
+                    {formatDateTimeWithSeconds(trx.tanggal, trx.waktu).full} • {trx.nama_akun || trx.kode_akun} • PIC: {trx.pic_admin}
                   </p>
                 </div>
                 <div className="text-right whitespace-nowrap">

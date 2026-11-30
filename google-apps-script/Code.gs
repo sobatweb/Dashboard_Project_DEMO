@@ -299,12 +299,12 @@ function initSheets() {
   setupSheet(ss, 'General_Ledger', [
     'id_transaksi', 'tanggal', 'kategori', 'deskripsi', 'kas_masuk', 'kas_keluar', 'saldo', 'bukti_nota', 'pic_admin'
   ], [
-    ['TRX-001', '2026-11-01', 'Modal Awal', 'Saldo Awal Bank BCA (1200-00-010)', 50000000, 0, 50000000, 'BCA-AWAL', 'Admin A'],
-    ['TRX-002', '2026-11-02', 'Kas Kecil', 'Pengisian Kas Kecil Workshop (1100-00-010)', 0, 5000000, 45000000, 'TRANS-01', 'Admin C'],
-    ['TRX-003', '2026-11-04', 'Pendapatan Usaha', 'DP 50% Karoseri Ambulance Wuling Mitra EV (Pak Gerry)', 38850000, 0, 83850000, 'INV-RAN-2026-001', 'Admin E'],
-    ['TRX-004', '2026-11-07', 'Beli Material', 'Pembelian Plat SS 304 & Besi Hollow Rangka', 0, 18500000, 65350000, 'NOTA-SUP-01', 'Admin C'],
-    ['TRX-005', '2026-11-10', 'Beli Material Medis', 'Pembelian Lightbar Strobo & Stretcher Ambulance', 0, 21000000, 44350000, 'NOTA-MED-04', 'Admin D'],
-    ['TRX-006', '2026-11-15', 'Upah Tenaga Kerja', 'Upah Mingguan Welder & Teknisi Karoseri', 0, 8500000, 35850000, 'SLIP-UPAH-W2', 'Admin D']
+    ['TRX-001', '2026-11-01 08:15:10', 'Modal Awal', 'Saldo Awal Bank BCA (1200-00-010)', 50000000, 0, 50000000, 'BCA-AWAL', 'Admin A'],
+    ['TRX-002', '2026-11-02 09:20:34', 'Kas Kecil', 'Pengisian Kas Kecil Workshop (1100-00-010)', 0, 5000000, 45000000, 'TRANS-01', 'Admin C'],
+    ['TRX-003', '2026-11-04 11:42:19', 'Pendapatan Usaha', 'DP 50% Karoseri Ambulance Wuling Mitra EV (Pak Gerry)', 38850000, 0, 83850000, 'INV-RAN-2026-001', 'Admin E'],
+    ['TRX-004', '2026-11-07 14:05:51', 'Beli Material', 'Pembelian Plat SS 304 & Besi Hollow Rangka', 0, 18500000, 65350000, 'NOTA-SUP-01', 'Admin C'],
+    ['TRX-005', '2026-11-10 15:33:08', 'Beli Material Medis', 'Pembelian Lightbar Strobo & Stretcher Ambulance', 0, 21000000, 44350000, 'NOTA-MED-04', 'Admin D'],
+    ['TRX-006', '2026-11-15 16:48:22', 'Upah Tenaga Kerja', 'Upah Mingguan Welder & Teknisi Karoseri', 0, 8500000, 35850000, 'SLIP-UPAH-W2', 'Admin D']
   ]);
 
   // 4. HPP PRODUKSI KAROSERI
