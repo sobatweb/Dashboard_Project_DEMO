@@ -119,3 +119,30 @@ export const angkaKeTerbilang = (nilai: number): string => {
   const hasil = konversi(bulat).replace(/\s+/g, ' ').trim();
   return `${hasil} Rupiah`;
 };
+
+export type SortOrder = 'asc' | 'desc';
+
+/**
+ * Helper sorting generik (Ascending / Descending) dengan dukungan angka dan teks/kode alami
+ */
+export const sortList = <T>(
+  items: T[],
+  getValue: (item: T) => string | number | undefined | null,
+  order: SortOrder = 'desc'
+): T[] => {
+  return [...items].sort((a, b) => {
+    const valA = getValue(a);
+    const valB = getValue(b);
+
+    let cmp = 0;
+    if (typeof valA === 'number' && typeof valB === 'number') {
+      cmp = valA - valB;
+    } else {
+      const strA = String(valA ?? '');
+      const strB = String(valB ?? '');
+      cmp = strA.localeCompare(strB, 'id-ID', { numeric: true, sensitivity: 'base' });
+    }
+
+    return order === 'asc' ? cmp : -cmp;
+  });
+};

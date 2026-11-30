@@ -9,7 +9,8 @@ import {
   Clock
 } from 'lucide-react';
 import type { InvoiceItem } from '../types';
-import { formatDateClean, formatRupiah, getTodayDateString, angkaKeTerbilang } from '../services/utils';
+import { formatDateClean, formatRupiah, getTodayDateString, angkaKeTerbilang, sortList, type SortOrder } from '../services/utils';
+import { SortControl } from '../components/SortControl';
 import { APP_CONFIG } from '../config';
 
 export const InvoicePage: React.FC = () => {
@@ -25,6 +26,8 @@ export const InvoicePage: React.FC = () => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [filterStatus, setFilterStatus] = useState<string>('Semua');
+  const [sortBy, setSortBy] = useState<string>('tanggal');
+  const [sortOrder, setSortOrder] = useState<SortOrder>('desc');
 
   // Form State Default Karoseri PT. Asa Karoseri
   const [klien, setKlien] = useState('');
@@ -63,6 +66,21 @@ export const InvoicePage: React.FC = () => {
     const matchesStatus = filterStatus === 'Semua' || inv.status_bayar === filterStatus;
     return matchesSearch && matchesStatus;
   });
+
+  const sortedInvoices = sortList(
+    filteredInvoices,
+    (inv) => {
+      switch (sortBy) {
+        case 'tanggal': return `${formatDateClean(inv.tanggal)}-${inv.nomor_inv}`;
+        case 'nomor_inv': return inv.nomor_inv;
+        case 'klien': return inv.klien;
+        case 'total_tagihan': return Number(inv.total_tagihan) || 0;
+        case 'status_bayar': return inv.status_bayar;
+        default: return `${formatDateClean(inv.tanggal)}-${inv.nomor_inv}`;
+      }
+    },
+    sortOrder
+  );
 
   const handleSubmitNewInvoice = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -184,33 +202,56 @@ export const InvoicePage: React.FC = () => {
         </div>
       </div>
 
-      {/* Search & Filter Bar */}
-      <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs flex flex-col sm:flex-row items-center justify-between gap-3">
-        <div className="relative w-full sm:w-80">
-          <Search className="w-4 h-4 absolute left-3.5 top-3 text-slate-400" />
-          <input
-            type="text"
-            placeholder="Cari nomor invoice, nama klien..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full pl-10 pr-4 py-2 rounded-xl border border-slate-200 text-xs sm:text-sm font-medium focus:ring-2 focus:ring-blue-500"
-          />
+      {/* Search, Filter & Urutan Bar */}
+      <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs space-y-3">
+        <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
+          <div className="relative w-full sm:w-80">
+            <Search className="w-4 h-4 absolute left-3.5 top-3 text-slate-400" />
+            <input
+              type="text"
+              placeholder="Cari nomor invoice, nama klien..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="w-full pl-10 pr-4 py-2 rounded-xl border border-slate-200 text-xs sm:text-sm font-medium focus:ring-2 focus:ring-blue-500"
+            />
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            {['Semua', 'Belum Bayar', 'Lunas'].map((status) => (
+              <button
+                key={status}
+                onClick={() => setFilterStatus(status)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer border ${
+                  filterStatus === status
+                    ? 'bg-slate-900 text-white border-slate-900 shadow-xs'
+                    : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                }`}
+              >
+                {status}
+              </button>
+            ))}
+          </div>
         </div>
 
-        <div className="flex items-center gap-1.5">
-          {['Semua', 'Belum Bayar', 'Lunas'].map((status) => (
-            <button
-              key={status}
-              onClick={() => setFilterStatus(status)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer border ${
-                filterStatus === status
-                  ? 'bg-slate-900 text-white border-slate-900 shadow-xs'
-                  : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
-              }`}
-            >
-              {status}
-            </button>
-          ))}
+        <div className="pt-2 border-t border-slate-100 flex items-center justify-between">
+          <SortControl
+            sortBy={sortBy}
+            onSortByChange={setSortBy}
+            sortOrder={sortOrder}
+            onSortOrderChange={setSortOrder}
+            options={[
+              { value: 'tanggal', label: 'Tanggal Invoice' },
+              { value: 'nomor_inv', label: 'Nomor Invoice' },
+              { value: 'klien', label: 'Nama Klien' },
+              { value: 'total_tagihan', label: 'Total Tagihan' },
+              { value: 'status_bayar', label: 'Status Bayar' }
+            ]}
+            ascLabel="Terlama (Asc ↑)"
+            descLabel="Terbaru (Desc ↓)"
+          />
+          <span className="text-xs font-semibold text-slate-500 hidden sm:inline">
+            {sortedInvoices.length} Faktur
+          </span>
         </div>
       </div>
 
@@ -232,14 +273,14 @@ export const InvoicePage: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {filteredInvoices.length === 0 ? (
+              {sortedInvoices.length === 0 ? (
                 <tr>
                   <td colSpan={9} className="py-8 text-center text-slate-500 font-semibold">
                     Belum ada faktur yang sesuai pencarian.
                   </td>
                 </tr>
               ) : (
-                filteredInvoices.map((inv) => (
+                sortedInvoices.map((inv) => (
                   <tr key={inv.nomor_inv} className="hover:bg-slate-50/80 transition">
                     <td className="py-3.5 px-4 font-mono font-bold text-blue-700 border-r border-slate-100 whitespace-nowrap">
                       {inv.nomor_inv}

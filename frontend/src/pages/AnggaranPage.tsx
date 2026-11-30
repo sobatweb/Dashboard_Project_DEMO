@@ -10,7 +10,8 @@ import {
   Edit2
 } from 'lucide-react';
 import type { MonthlyBudgetItem } from '../types';
-import { formatRupiah } from '../services/utils';
+import { formatRupiah, sortList, type SortOrder } from '../services/utils';
+import { SortControl } from '../components/SortControl';
 import { APP_CONFIG } from '../config';
 
 const NAMA_BULAN = [
@@ -25,6 +26,8 @@ export const AnggaranPage: React.FC = () => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [filterStatus, setFilterStatus] = useState<string>('Semua');
+  const [sortBy, setSortBy] = useState<string>('bulan');
+  const [sortOrder, setSortOrder] = useState<SortOrder>('asc');
 
   // Form State
   const [formData, setFormData] = useState<MonthlyBudgetItem>({
@@ -58,6 +61,22 @@ export const AnggaranPage: React.FC = () => {
     const matchesStatus = filterStatus === 'Semua' || item.status_evaluasi === filterStatus;
     return matchesSearch && matchesStatus;
   });
+
+  const sortedBudgets = sortList(
+    filteredBudgets,
+    (item) => {
+      switch (sortBy) {
+        case 'bulan': return Number(item.bulan) || 0;
+        case 'kategori': return item.kategori;
+        case 'rencana_anggaran': return Number(item.rencana_anggaran) || 0;
+        case 'realisasi_biaya': return Number(item.realisasi_biaya) || 0;
+        case 'selisih': return Number(item.selisih) || 0;
+        case 'persentase_terpakai': return Number(item.persentase_terpakai) || 0;
+        default: return Number(item.bulan) || 0;
+      }
+    },
+    sortOrder
+  );
 
   const handleOpenEdit = (item: MonthlyBudgetItem) => {
     setFormData(item);
@@ -199,33 +218,57 @@ export const AnggaranPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Filter & Search Bar */}
-      <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs flex flex-col sm:flex-row items-center justify-between gap-3">
-        <div className="relative w-full sm:w-80">
-          <Search className="w-4 h-4 absolute left-3.5 top-3 text-slate-400" />
-          <input
-            type="text"
-            placeholder="Cari bulan atau kategori anggaran..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full pl-10 pr-4 py-2 rounded-xl border border-slate-200 text-xs sm:text-sm font-medium focus:ring-2 focus:ring-blue-500"
-          />
+      {/* Filter, Search & Urutan Bar */}
+      <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs space-y-3">
+        <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
+          <div className="relative w-full sm:w-80">
+            <Search className="w-4 h-4 absolute left-3.5 top-3 text-slate-400" />
+            <input
+              type="text"
+              placeholder="Cari bulan atau kategori anggaran..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="w-full pl-10 pr-4 py-2 rounded-xl border border-slate-200 text-xs sm:text-sm font-medium focus:ring-2 focus:ring-blue-500"
+            />
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            {['Semua', 'Aman', 'Sesuai', 'Overbudget'].map((status) => (
+              <button
+                key={status}
+                onClick={() => setFilterStatus(status)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer border ${
+                  filterStatus === status
+                    ? 'bg-slate-900 text-white border-slate-900 shadow-xs'
+                    : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                }`}
+              >
+                {status}
+              </button>
+            ))}
+          </div>
         </div>
 
-        <div className="flex items-center gap-1.5">
-          {['Semua', 'Aman', 'Sesuai', 'Overbudget'].map((status) => (
-            <button
-              key={status}
-              onClick={() => setFilterStatus(status)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer border ${
-                filterStatus === status
-                  ? 'bg-slate-900 text-white border-slate-900 shadow-xs'
-                  : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
-              }`}
-            >
-              {status}
-            </button>
-          ))}
+        <div className="pt-2 border-t border-slate-100 flex items-center justify-between">
+          <SortControl
+            sortBy={sortBy}
+            onSortByChange={setSortBy}
+            sortOrder={sortOrder}
+            onSortOrderChange={setSortOrder}
+            options={[
+              { value: 'bulan', label: 'Urutan Bulan' },
+              { value: 'kategori', label: 'Kategori' },
+              { value: 'rencana_anggaran', label: 'Target Anggaran' },
+              { value: 'realisasi_biaya', label: 'Realisasi Aktual' },
+              { value: 'selisih', label: 'Sisa / Selisih' },
+              { value: 'persentase_terpakai', label: 'Penyerapan (%)' }
+            ]}
+            ascLabel="Asc ↑"
+            descLabel="Desc ↓"
+          />
+          <span className="text-xs font-semibold text-slate-500 hidden sm:inline">
+            {sortedBudgets.length} Pos Anggaran
+          </span>
         </div>
       </div>
 
@@ -247,14 +290,14 @@ export const AnggaranPage: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {filteredBudgets.length === 0 ? (
+              {sortedBudgets.length === 0 ? (
                 <tr>
                   <td colSpan={9} className="py-8 text-center text-slate-500 font-semibold">
                     Belum ada anggaran bulanan untuk tahun {selectedYear}. Klik "Atur Anggaran Bulan" untuk membuat.
                   </td>
                 </tr>
               ) : (
-                filteredBudgets.map((item) => {
+                sortedBudgets.map((item) => {
                   const isOver = item.status_evaluasi === 'Overbudget';
                   const pct = item.persentase_terpakai;
                   return (

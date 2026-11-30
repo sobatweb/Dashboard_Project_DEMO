@@ -16,7 +16,8 @@ import {
   Layers
 } from 'lucide-react';
 import type { HPPItem, HPPMaterialRow, HPPJasaRow, QuotationItem } from '../types';
-import { formatDateClean, formatRupiah, getTodayDateString } from '../services/utils';
+import { formatDateClean, formatRupiah, getTodayDateString, sortList, type SortOrder } from '../services/utils';
+import { SortControl } from '../components/SortControl';
 import { APP_CONFIG } from '../config';
 
 const DEFAULT_NEW_MATERIALS: HPPMaterialRow[] = [
@@ -86,6 +87,8 @@ export const HPPProduksiPage: React.FC = () => {
   const [selectedUnitFilter, setSelectedUnitFilter] = useState<string>('Semua');
   const [collapsedUnits, setCollapsedUnits] = useState<Record<string, boolean>>({});
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [sortBy, setSortBy] = useState<string>('tanggal_mulai');
+  const [sortOrder, setSortOrder] = useState<SortOrder>('desc');
 
   // Form State Unit HPP
   const [namaProyek, setNamaProyek] = useState('Ambulance Standar');
@@ -337,6 +340,21 @@ export const HPPProduksiPage: React.FC = () => {
     return matchesUnitPill && (matchesHeader || matchesMaterials || matchesJasa);
   });
 
+  const sortedHPP = sortList(
+    filteredHPP,
+    (h) => {
+      switch (sortBy) {
+        case 'tanggal_mulai': return `${formatDateClean(h.tanggal_mulai)}-${h.id_proyek}`;
+        case 'nama_proyek': return h.nama_proyek;
+        case 'total_hpp': return Number(h.total_hpp) || 0;
+        case 'target_jual': return Number(h.target_jual) || 0;
+        case 'margin_persen': return Number(h.margin_persen) || 0;
+        default: return `${formatDateClean(h.tanggal_mulai)}-${h.id_proyek}`;
+      }
+    },
+    sortOrder
+  );
+
   const avgHPP =
     hppList.length > 0 ? Math.round(hppList.reduce((acc, h) => acc + Number(h.total_hpp), 0) / hppList.length) : 0;
 
@@ -398,7 +416,22 @@ export const HPPProduksiPage: React.FC = () => {
             />
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <SortControl
+              sortBy={sortBy}
+              onSortByChange={setSortBy}
+              sortOrder={sortOrder}
+              onSortOrderChange={setSortOrder}
+              options={[
+                { value: 'tanggal_mulai', label: 'Tanggal Unit' },
+                { value: 'nama_proyek', label: 'Nama Unit (A-Z)' },
+                { value: 'total_hpp', label: 'Total HPP' },
+                { value: 'target_jual', label: 'Harga Jual' },
+                { value: 'margin_persen', label: 'Margin (%)' }
+              ]}
+              ascLabel="Asc ↑"
+              descLabel="Desc ↓"
+            />
             <button
               onClick={() => toggleAllUnits(false)}
               className="px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-700 cursor-pointer"
@@ -447,12 +480,12 @@ export const HPPProduksiPage: React.FC = () => {
 
       {/* Daftar Kartu HPP Per Unit (Dengan List Item Lengkap & HPP-nya) */}
       <div className="space-y-5">
-        {filteredHPP.length === 0 ? (
+        {sortedHPP.length === 0 ? (
           <div className="bg-white p-10 rounded-2xl border border-slate-200 text-center text-slate-500 text-sm font-semibold">
             Tidak ada unit HPP atau item yang cocok dengan pencarian Anda.
           </div>
         ) : (
-          filteredHPP.map((hpp) => {
+          sortedHPP.map((hpp) => {
             const isCollapsed = !!collapsedUnits[hpp.id_proyek];
             const matRows = hpp.material_rows || [];
             const jasRows = hpp.jasa_rows || [];

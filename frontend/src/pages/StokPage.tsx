@@ -10,7 +10,8 @@ import {
   Layers
 } from 'lucide-react';
 import type { StokItem } from '../types';
-import { formatDateClean, formatRupiah, getTodayDateString } from '../services/utils';
+import { formatDateClean, formatRupiah, getTodayDateString, sortList, type SortOrder } from '../services/utils';
+import { SortControl } from '../components/SortControl';
 import { APP_CONFIG } from '../config';
 
 export const StokPage: React.FC = () => {
@@ -19,6 +20,10 @@ export const StokPage: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'daftar' | 'mutasi'>('daftar');
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedKategori, setSelectedKategori] = useState<string>('Semua');
+  const [stokSortBy, setStokSortBy] = useState<string>('kode_barang');
+  const [stokSortOrder, setStokSortOrder] = useState<SortOrder>('asc');
+  const [mutasiSortBy, setMutasiSortBy] = useState<string>('tanggal');
+  const [mutasiSortOrder, setMutasiSortOrder] = useState<SortOrder>('desc');
 
   // Modal State
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
@@ -53,6 +58,36 @@ export const StokPage: React.FC = () => {
     const matchesCat = selectedKategori === 'Semua' || item.kategori === selectedKategori;
     return matchesSearch && matchesCat;
   });
+
+  const sortedStok = sortList(
+    filteredStok,
+    (item) => {
+      switch (stokSortBy) {
+        case 'kode_barang': return item.kode_barang;
+        case 'nama_barang': return item.nama_barang;
+        case 'sisa_barang': return Number(item.sisa_barang) || 0;
+        case 'harga_satuan': return Number(item.harga_satuan) || 0;
+        case 'total_nilai': return (Number(item.sisa_barang) || 0) * (Number(item.harga_satuan) || 0);
+        case 'updated_at': return item.updated_at;
+        default: return item.kode_barang;
+      }
+    },
+    stokSortOrder
+  );
+
+  const sortedMutasi = sortList(
+    mutasiList,
+    (m) => {
+      switch (mutasiSortBy) {
+        case 'tanggal': return `${formatDateClean(m.tanggal)}-${m.id}`;
+        case 'id': return m.id;
+        case 'nama_barang': return m.nama_barang;
+        case 'jumlah': return Number(m.jumlah) || 0;
+        default: return `${formatDateClean(m.tanggal)}-${m.id}`;
+      }
+    },
+    mutasiSortOrder
+  );
 
   const categories = ['Semua', 'Plat', 'Besi', 'Interior', 'Alat Medis', 'Elektrikal'];
 
@@ -183,33 +218,57 @@ export const StokPage: React.FC = () => {
         <div className="space-y-4">
           
           {/* Filter Bar */}
-          <div className="bg-white p-4 rounded-2xl border-2 border-slate-300 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-3">
-            <div className="relative w-full sm:w-80">
-              <Search className="w-4 h-4 absolute left-3 top-2.5 text-slate-400" />
-              <input
-                type="text"
-                placeholder="Cari kode, nama material, ukuran..."
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                className="w-full pl-9 pr-4 py-2 rounded-xl border-2 border-slate-300 text-xs font-bold focus:ring-2 focus:ring-blue-500 focus:outline-none"
-              />
+          <div className="bg-white p-4 rounded-2xl border-2 border-slate-300 shadow-sm space-y-3">
+            <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
+              <div className="relative w-full sm:w-80">
+                <Search className="w-4 h-4 absolute left-3 top-2.5 text-slate-400" />
+                <input
+                  type="text"
+                  placeholder="Cari kode, nama material, ukuran..."
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  className="w-full pl-9 pr-4 py-2 rounded-xl border-2 border-slate-300 text-xs font-bold focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                />
+              </div>
+
+              {/* Category Pills */}
+              <div className="flex items-center gap-1.5 overflow-x-auto w-full sm:w-auto">
+                {categories.map((cat) => (
+                  <button
+                    key={cat}
+                    onClick={() => setSelectedKategori(cat)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition shrink-0 cursor-pointer border-2 ${
+                      selectedKategori === cat
+                        ? 'bg-slate-900 border-slate-900 text-white'
+                        : 'bg-slate-100 border-slate-300 text-slate-800 hover:bg-slate-200'
+                    }`}
+                  >
+                    {cat}
+                  </button>
+                ))}
+              </div>
             </div>
 
-            {/* Category Pills */}
-            <div className="flex items-center gap-1.5 overflow-x-auto w-full sm:w-auto">
-              {categories.map((cat) => (
-                <button
-                  key={cat}
-                  onClick={() => setSelectedKategori(cat)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition shrink-0 cursor-pointer border-2 ${
-                    selectedKategori === cat
-                      ? 'bg-slate-900 border-slate-900 text-white'
-                      : 'bg-slate-100 border-slate-300 text-slate-800 hover:bg-slate-200'
-                  }`}
-                >
-                  {cat}
-                </button>
-              ))}
+            <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+              <SortControl
+                sortBy={stokSortBy}
+                onSortByChange={setStokSortBy}
+                sortOrder={stokSortOrder}
+                onSortOrderChange={setStokSortOrder}
+                options={[
+                  { value: 'kode_barang', label: 'Kode Material' },
+                  { value: 'nama_barang', label: 'Nama Material' },
+                  { value: 'sisa_barang', label: 'Sisa Stok' },
+                  { value: 'harga_satuan', label: 'Harga Satuan' },
+                  { value: 'total_nilai', label: 'Total Nilai' },
+                  { value: 'updated_at', label: 'Terakhir Update' }
+                ]}
+                ascLabel="Asc ↑"
+                descLabel="Desc ↓"
+              />
+              <span className="text-xs font-semibold text-slate-500">
+                Menampilkan {sortedStok.length} Material
+              </span>
             </div>
           </div>
 
@@ -232,7 +291,7 @@ export const StokPage: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200">
-                  {filteredStok.map((item) => {
+                  {sortedStok.map((item) => {
                     const totalNilai = Number(item.sisa_barang) * Number(item.harga_satuan);
                     return (
                       <tr key={item.kode_barang} className="hover:bg-slate-50 transition">
@@ -309,9 +368,22 @@ export const StokPage: React.FC = () => {
       {/* Tab: Riwayat Mutasi */}
       {activeTab === 'mutasi' && (
         <div className="bg-white rounded-2xl border-2 border-slate-300 shadow-sm overflow-hidden">
-          <div className="p-4 border-b-2 border-slate-200 bg-slate-50 flex items-center justify-between text-xs font-bold text-slate-800">
-            <span>Buku Catatan Keluar / Masuk Material Gudang</span>
-            <span>Tersinkron ke Google Sheet: Mutasi_Stok</span>
+          <div className="p-4 border-b-2 border-slate-200 bg-slate-50 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs font-bold text-slate-800">
+            <span>Buku Catatan Keluar / Masuk Material Gudang ({sortedMutasi.length})</span>
+            <SortControl
+              sortBy={mutasiSortBy}
+              onSortByChange={setMutasiSortBy}
+              sortOrder={mutasiSortOrder}
+              onSortOrderChange={setMutasiSortOrder}
+              options={[
+                { value: 'tanggal', label: 'Tanggal & ID' },
+                { value: 'id', label: 'ID Mutasi' },
+                { value: 'nama_barang', label: 'Nama Material' },
+                { value: 'jumlah', label: 'Jumlah' }
+              ]}
+              ascLabel="Terlama (Asc ↑)"
+              descLabel="Terbaru (Desc ↓)"
+            />
           </div>
 
           <div className="overflow-x-auto">
@@ -328,7 +400,7 @@ export const StokPage: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200 font-medium">
-                {mutasiList.map((m) => (
+                {sortedMutasi.map((m) => (
                   <tr key={m.id} className="hover:bg-slate-50">
                     <td className="py-3 px-4 font-mono font-bold text-slate-700">{m.id}</td>
                     <td className="py-3 px-4 text-slate-900 font-mono text-xs">{formatDateClean(m.tanggal)}</td>

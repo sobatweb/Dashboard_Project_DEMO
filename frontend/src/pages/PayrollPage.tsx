@@ -27,7 +27,8 @@ import type {
   PayrollLemburEntry,
   PayrollInsentifEntry
 } from '../types';
-import { formatDateClean, formatRupiah } from '../services/utils';
+import { formatDateClean, formatRupiah, sortList, type SortOrder } from '../services/utils';
+import { SortControl } from '../components/SortControl';
 import { APP_CONFIG } from '../config';
 
 const NAMA_BULAN = [
@@ -62,6 +63,10 @@ export const PayrollPage: React.FC = () => {
   const [selectedYear, setSelectedYear] = useState<number>(2026);
   const [selectedMonth, setSelectedMonth] = useState<number>(11);
   const [viewMode, setViewMode] = useState<'bulanan' | 'rekap_tahunan'>('bulanan');
+  const [paySortBy, setPaySortBy] = useState<string>('total_gaji');
+  const [paySortOrder, setPaySortOrder] = useState<SortOrder>('desc');
+  const [rekapSortBy, setRekapSortBy] = useState<string>('bulan');
+  const [rekapSortOrder, setRekapSortOrder] = useState<SortOrder>('desc');
 
   // Modals
   const [editingPayroll, setEditingPayroll] = useState<PayrollMonthlyItem | null>(null);
@@ -342,6 +347,39 @@ export const PayrollPage: React.FC = () => {
 
   const totalYearlyPayroll = yearlyMonthlySummary.reduce((a, m) => a + m.total, 0);
 
+  const sortedMonthItems = sortList(
+    currentMonthItems,
+    (item) => {
+      switch (paySortBy) {
+        case 'nama_staff': return item.nama_staff;
+        case 'total_upah_tetap': return Number(item.total_upah_tetap) || 0;
+        case 'total_transport': return Number(item.total_transport) || 0;
+        case 'total_uang_makan': return Number(item.total_uang_makan) || 0;
+        case 'total_lembur': return Number(item.total_lembur) || 0;
+        case 'total_insentif': return Number(item.total_insentif) || 0;
+        case 'total_gaji': return Number(item.total_gaji) || 0;
+        case 'status_bayar': return item.status_bayar;
+        default: return Number(item.total_gaji) || 0;
+      }
+    },
+    paySortOrder
+  );
+
+  const sortedYearlySummary = sortList(
+    yearlyMonthlySummary,
+    (row) => {
+      switch (rekapSortBy) {
+        case 'bulan': return row.bulan;
+        case 'total': return row.total;
+        case 'tetap': return row.tetap;
+        case 'lembur': return row.lembur;
+        case 'insentif': return row.insentif;
+        default: return row.bulan;
+      }
+    },
+    rekapSortOrder
+  );
+
   return (
     <div className="space-y-6">
       {/* Top Header */}
@@ -503,6 +541,29 @@ export const PayrollPage: React.FC = () => {
 
           {/* Tabel Payroll Bulanan per Staff */}
           <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+            <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <SortControl
+                sortBy={paySortBy}
+                onSortByChange={setPaySortBy}
+                sortOrder={paySortOrder}
+                onSortOrderChange={setPaySortOrder}
+                options={[
+                  { value: 'total_gaji', label: 'Total Gaji Bersih' },
+                  { value: 'nama_staff', label: 'Nama Staff (A-Z)' },
+                  { value: 'total_upah_tetap', label: 'Upah Tetap' },
+                  { value: 'total_transport', label: 'Transport' },
+                  { value: 'total_uang_makan', label: 'Uang Makan' },
+                  { value: 'total_lembur', label: 'Lembur' },
+                  { value: 'total_insentif', label: 'Insentif' },
+                  { value: 'status_bayar', label: 'Status Bayar' }
+                ]}
+                ascLabel="Asc ↑"
+                descLabel="Desc ↓"
+              />
+              <span className="text-xs font-semibold text-slate-500">
+                {sortedMonthItems.length} Staff Bulan {selectedMonthName}
+              </span>
+            </div>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs border-collapse">
                 <thead>
@@ -536,7 +597,7 @@ export const PayrollPage: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {currentMonthItems.length === 0 ? (
+                  {sortedMonthItems.length === 0 ? (
                     <tr>
                       <td colSpan={9} className="py-10 text-center text-slate-500">
                         <p className="font-bold text-sm text-slate-700 mb-2">
@@ -552,7 +613,7 @@ export const PayrollPage: React.FC = () => {
                       </td>
                     </tr>
                   ) : (
-                    currentMonthItems.map((item) => {
+                    sortedMonthItems.map((item) => {
                       const totalJam = (item.lembur_entries || []).reduce((acc, l) => acc + Number(l.jumlah_jam), 0);
                       const isPaid = item.status_bayar === 'Sudah Dibayar';
                       return (
@@ -680,6 +741,23 @@ export const PayrollPage: React.FC = () => {
           </div>
 
           <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+            <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+              <SortControl
+                sortBy={rekapSortBy}
+                onSortByChange={setRekapSortBy}
+                sortOrder={rekapSortOrder}
+                onSortOrderChange={setRekapSortOrder}
+                options={[
+                  { value: 'bulan', label: 'Urutan Bulan' },
+                  { value: 'total', label: 'Total Payroll' },
+                  { value: 'tetap', label: 'Upah Tetap' },
+                  { value: 'lembur', label: 'Lembur' },
+                  { value: 'insentif', label: 'Insentif' }
+                ]}
+                ascLabel="Jan → Des (Asc)"
+                descLabel="Des → Jan (Desc)"
+              />
+            </div>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs border-collapse">
                 <thead>
@@ -697,7 +775,7 @@ export const PayrollPage: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {yearlyMonthlySummary.map((row) => (
+                  {sortedYearlySummary.map((row) => (
                     <tr key={row.bulan} className="hover:bg-slate-50 transition">
                       <td className="py-3 px-4 font-bold text-slate-900 border-r border-slate-100">
                         {row.namaBulan} {selectedYear}
