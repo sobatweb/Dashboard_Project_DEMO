@@ -7,13 +7,14 @@ import {
   UserCheck, 
   Phone, 
   Mail, 
-  Edit2
+  Edit2,
+  Loader2
 } from 'lucide-react';
 import type { AdminUser } from '../types';
 import { APP_CONFIG } from '../config';
 
 export const AdminPage: React.FC = () => {
-  const { admins, currentAdmin, setCurrentAdmin, saveAdmin } = useApp();
+  const { admins, currentAdmin, setCurrentAdmin, saveAdmin, isSaving } = useApp();
 
   const [editingAdmin, setEditingAdmin] = useState<AdminUser | null>(null);
 
@@ -247,16 +248,19 @@ export const AdminPage: React.FC = () => {
               <div className="flex items-center justify-end gap-2.5 pt-4 border-t border-slate-100">
                 <button
                   type="button"
+                  disabled={isSaving}
                   onClick={() => setEditingAdmin(null)}
-                  className="px-4 py-2 rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-50 font-semibold cursor-pointer"
+                  className="px-4 py-2 rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-50 font-semibold cursor-pointer disabled:opacity-50"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold shadow-xs cursor-pointer"
+                  disabled={isSaving}
+                  className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white font-bold shadow-xs cursor-pointer flex items-center gap-2"
                 >
-                  Simpan Perubahan
+                  {isSaving && <Loader2 className="w-4 h-4 animate-spin" />}
+                  {isSaving ? 'Menyimpan...' : 'Simpan Perubahan'}
                 </button>
               </div>
             </form>

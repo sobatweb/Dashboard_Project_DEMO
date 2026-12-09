@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import type {
   AdminUser,
   StokItem,
@@ -81,6 +81,8 @@ interface AppContextType {
   updateScriptUrl: (url: string) => Promise<boolean>;
   isConnected: boolean;
   isLoading: boolean;
+  isSaving: boolean;
+  savingText: string;
   notification: NotificationState | null;
   notify: (message: string, type?: 'success' | 'error' | 'info') => void;
   refreshFromGAS: () => Promise<void>;
@@ -120,6 +122,23 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [scriptUrl, setScriptUrlState] = useState<string>(defaultScriptUrl);
   const [isConnected, setIsConnected] = useState<boolean>(false);
   const [isLoading, setIsLoading] = useState<boolean>(false);
+  const [isSaving, setIsSaving] = useState<boolean>(false);
+  const [savingText, setSavingText] = useState<string>('Menyimpan data...');
+  const pendingSavesCountRef = useRef<number>(0);
+
+  const runWithSaving = async <T,>(label: string, fn: () => Promise<T>): Promise<T> => {
+    pendingSavesCountRef.current += 1;
+    setSavingText(label);
+    setIsSaving(true);
+    try {
+      return await fn();
+    } finally {
+      pendingSavesCountRef.current = Math.max(0, pendingSavesCountRef.current - 1);
+      if (pendingSavesCountRef.current === 0) {
+        setIsSaving(false);
+      }
+    }
+  };
 
   // Initialize Admins PT Asa Karoseri (v4 - dummy names)
   const [admins, setAdmins] = useState<AdminUser[]>(() => {
@@ -372,98 +391,130 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const addOrUpdateStok = async (item: StokItem) => {
-    const exists = stokList.some((s) => s.kode_barang === item.kode_barang);
-    const updated = exists
-      ? stokList.map((s) => (s.kode_barang === item.kode_barang ? item : s))
-      : [...stokList, item];
-    setStokList(updated);
-    notify(`Data stok material ${item.nama_barang} berhasil disimpan!`, 'success');
+    await runWithSaving(`Menyimpan material "${item.nama_barang}"...`, async () => {
+      const exists = stokList.some((s) => s.kode_barang === item.kode_barang);
+      const updated = exists
+        ? stokList.map((s) => (s.kode_barang === item.kode_barang ? item : s))
+        : [...stokList, item];
+      setStokList(updated);
 
-    if (scriptUrl && isConnected) {
-      await saveToGAS(scriptUrl, 'stok', item);
-    }
+      if (scriptUrl && isConnected) {
+        try {
+          await saveToGAS(scriptUrl, 'stok', item);
+        } catch (err) {
+          console.error(err);
+          notify('Tersimpan di lokal, namun gagal sinkron ke Google Sheets.', 'error');
+          return;
+        }
+      }
+      notify(`Data stok material ${item.nama_barang} berhasil disimpan!`, 'success');
+    });
   };
 
   const recordMutasi = async (mutasiData: Omit<MutasiStokItem, 'id'>) => {
-    const newId = `MUT-${String(mutasiList.length + 1).padStart(3, '0')}`;
-    const newMutasi: MutasiStokItem = { id: newId, ...mutasiData };
-    setMutasiList([newMutasi, ...mutasiList]);
+    await runWithSaving(`Mencatat mutasi ${mutasiData.jenis_mutasi} ${mutasiData.nama_barang}...`, async () => {
+      const newId = `MUT-${String(mutasiList.length + 1).padStart(3, '0')}`;
+      const newMutasi: MutasiStokItem = { id: newId, ...mutasiData };
+      setMutasiList([newMutasi, ...mutasiList]);
 
-    // Update stok
-    const stokItem = stokList.find((s) => s.kode_barang === mutasiData.kode_barang);
-    if (stokItem) {
-      let masuk = Number(stokItem.stok_masuk);
-      let terpakai = Number(stokItem.terpakai);
-      if (mutasiData.jenis_mutasi === 'Masuk') {
-        masuk += Number(mutasiData.jumlah);
-      } else {
-        terpakai += Number(mutasiData.jumlah);
+      // Update stok
+      const stokItem = stokList.find((s) => s.kode_barang === mutasiData.kode_barang);
+      if (stokItem) {
+        let masuk = Number(stokItem.stok_masuk);
+        let terpakai = Number(stokItem.terpakai);
+        if (mutasiData.jenis_mutasi === 'Masuk') {
+          masuk += Number(mutasiData.jumlah);
+        } else {
+          terpakai += Number(mutasiData.jumlah);
+        }
+        const sisa = masuk - terpakai;
+        const status_stok = sisa <= 5 ? 'Kritis' : sisa <= 15 ? 'Menipis' : 'Aman';
+
+        const updatedStok: StokItem = {
+          ...stokItem,
+          stok_masuk: masuk,
+          terpakai,
+          sisa_barang: sisa,
+          status_stok,
+          updated_at: new Date().toISOString().split('T')[0]
+        };
+        await addOrUpdateStok(updatedStok);
       }
-      const sisa = masuk - terpakai;
-      const status_stok = sisa <= 5 ? 'Kritis' : sisa <= 15 ? 'Menipis' : 'Aman';
 
-      const updatedStok: StokItem = {
-        ...stokItem,
-        stok_masuk: masuk,
-        terpakai,
-        sisa_barang: sisa,
-        status_stok,
-        updated_at: new Date().toISOString().split('T')[0]
-      };
-      await addOrUpdateStok(updatedStok);
-    }
-
-    notify(`Mutasi ${mutasiData.jenis_mutasi} ${mutasiData.nama_barang} berhasil dicatat!`, 'success');
-    if (scriptUrl && isConnected) {
-      await saveToGAS(scriptUrl, 'mutasiStok', newMutasi);
-    }
+      if (scriptUrl && isConnected) {
+        try {
+          await saveToGAS(scriptUrl, 'mutasiStok', newMutasi);
+        } catch (err) {
+          console.error(err);
+          notify('Mutasi tersimpan di lokal, namun gagal sinkron ke Google Sheets.', 'error');
+          return;
+        }
+      }
+      notify(`Mutasi ${mutasiData.jenis_mutasi} ${mutasiData.nama_barang} berhasil dicatat!`, 'success');
+    });
   };
 
   const addLedgerEntry = async (entry: Omit<LedgerItem, 'id_transaksi' | 'saldo'>) => {
-    const lastSaldo = ledgerList.length > 0 ? ledgerList[ledgerList.length - 1].saldo : 0;
-    const newSaldo = lastSaldo + Number(entry.kas_masuk) - Number(entry.kas_keluar);
-    const newTrxId = `TRX-${new Date().getFullYear()}-${String(ledgerList.length + 1).padStart(3, '0')}`;
+    await runWithSaving(`Menyimpan transaksi "${entry.deskripsi}"...`, async () => {
+      const lastSaldo = ledgerList.length > 0 ? ledgerList[ledgerList.length - 1].saldo : 0;
+      const newSaldo = lastSaldo + Number(entry.kas_masuk) - Number(entry.kas_keluar);
+      const newTrxId = `TRX-${new Date().getFullYear()}-${String(ledgerList.length + 1).padStart(3, '0')}`;
 
-    const nowSec = getCurrentTimeWithSeconds();
-    const rawTanggal = String(entry.tanggal || '').trim();
-    const hasTimeInTanggal = rawTanggal.includes(':');
-    const finalWaktu = entry.waktu
-      ? entry.waktu.length === 5
-        ? `${entry.waktu}:00`
-        : entry.waktu
-      : hasTimeInTanggal
-      ? rawTanggal.split(/\s+/)[1] || nowSec
-      : nowSec;
-    const dateOnly = rawTanggal.split(/\s+/)[0] || new Date().toISOString().split('T')[0];
-    const finalTanggal = hasTimeInTanggal ? rawTanggal : `${dateOnly} ${finalWaktu}`;
+      const nowSec = getCurrentTimeWithSeconds();
+      const rawTanggal = String(entry.tanggal || '').trim();
+      const hasTimeInTanggal = rawTanggal.includes(':');
+      const finalWaktu = entry.waktu
+        ? entry.waktu.length === 5
+          ? `${entry.waktu}:00`
+          : entry.waktu
+        : hasTimeInTanggal
+        ? rawTanggal.split(/\s+/)[1] || nowSec
+        : nowSec;
+      const dateOnly = rawTanggal.split(/\s+/)[0] || new Date().toISOString().split('T')[0];
+      const finalTanggal = hasTimeInTanggal ? rawTanggal : `${dateOnly} ${finalWaktu}`;
 
-    const newLedgerItem: LedgerItem = {
-      id_transaksi: newTrxId,
-      ...entry,
-      tanggal: finalTanggal,
-      waktu: finalWaktu,
-      saldo: newSaldo
-    };
+      const newLedgerItem: LedgerItem = {
+        id_transaksi: newTrxId,
+        ...entry,
+        tanggal: finalTanggal,
+        waktu: finalWaktu,
+        saldo: newSaldo
+      };
 
-    setLedgerList([...ledgerList, newLedgerItem]);
-    notify(`Transaksi buku besar ${entry.deskripsi} (${finalWaktu}) berhasil dicatat!`, 'success');
+      setLedgerList((prev) => [...prev, newLedgerItem]);
 
-    if (scriptUrl && isConnected) {
-      await saveToGAS(scriptUrl, 'generalLedger', newLedgerItem);
-    }
+      if (scriptUrl && isConnected) {
+        try {
+          await saveToGAS(scriptUrl, 'generalLedger', newLedgerItem);
+        } catch (err) {
+          console.error(err);
+          notify('Transaksi tersimpan di lokal, namun gagal sinkron ke Google Sheets.', 'error');
+          return;
+        }
+      }
+      notify(`Transaksi buku besar ${entry.deskripsi} (${finalWaktu}) berhasil dicatat!`, 'success');
+    });
   };
 
   const addOrUpdateHPP = async (hpp: HPPItem) => {
-    const exists = hppList.some((h) => h.id_proyek === hpp.id_proyek);
-    const updated = exists
-      ? hppList.map((h) => (h.id_proyek === hpp.id_proyek ? hpp : h))
-      : [...hppList, hpp];
-    setHppList(updated);
-    notify(`HPP Unit "${hpp.nama_proyek}" berhasil disimpan!`, 'success');
+    await runWithSaving(`Menyimpan HPP Unit "${hpp.nama_proyek}"...`, async () => {
+      const exists = hppList.some((h) => h.id_proyek === hpp.id_proyek);
+      const updated = exists
+        ? hppList.map((h) => (h.id_proyek === hpp.id_proyek ? hpp : h))
+        : [...hppList, hpp];
+      setHppList(updated);
 
-    if (scriptUrl && isConnected) {
-      await saveToGAS(scriptUrl, 'hppProduksi', hpp);
-    }
+      if (scriptUrl && isConnected) {
+        try {
+          await saveToGAS(scriptUrl, 'hppProduksi', hpp);
+        } catch (err) {
+          console.error(err);
+          notify('HPP tersimpan di lokal, namun gagal sinkron ke Google Sheets.', 'error');
+          return;
+        }
+      }
+      notify(`HPP Unit "${hpp.nama_proyek}" berhasil disimpan!`, 'success');
+    });
   };
 
   const deleteHPP = (id_proyek: string) => {
@@ -472,123 +523,169 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const saveQuotation = async (quote: QuotationItem) => {
-    const exists = quotationList.some((q) => q.nomor_quote === quote.nomor_quote);
-    const updated = exists
-      ? quotationList.map((q) => (q.nomor_quote === quote.nomor_quote ? quote : q))
-      : [quote, ...quotationList];
-    setQuotationList(updated);
-    notify(`Surat Penawaran Harga ${quote.nomor_quote} berhasil disimpan!`, 'success');
+    await runWithSaving(`Menyimpan Surat Penawaran ${quote.nomor_quote}...`, async () => {
+      const exists = quotationList.some((q) => q.nomor_quote === quote.nomor_quote);
+      const updated = exists
+        ? quotationList.map((q) => (q.nomor_quote === quote.nomor_quote ? quote : q))
+        : [quote, ...quotationList];
+      setQuotationList(updated);
 
-    if (scriptUrl && isConnected) {
-      await saveToGAS(scriptUrl, 'quotations', quote);
-    }
+      if (scriptUrl && isConnected) {
+        try {
+          await saveToGAS(scriptUrl, 'quotations', quote);
+        } catch (err) {
+          console.error(err);
+          notify('SPH tersimpan di lokal, namun gagal sinkron ke Google Sheets.', 'error');
+          return;
+        }
+      }
+      notify(`Surat Penawaran Harga ${quote.nomor_quote} berhasil disimpan!`, 'success');
+    });
   };
 
   const saveInvoice = async (inv: InvoiceItem) => {
-    const exists = invoiceList.some((i) => i.nomor_inv === inv.nomor_inv);
-    const updated = exists
-      ? invoiceList.map((i) => (i.nomor_inv === inv.nomor_inv ? inv : i))
-      : [inv, ...invoiceList];
-    setInvoiceList(updated);
-    notify(`Invoice ${inv.nomor_inv} berhasil diterbitkan!`, 'success');
+    await runWithSaving(`Menerbitkan Invoice ${inv.nomor_inv}...`, async () => {
+      const exists = invoiceList.some((i) => i.nomor_inv === inv.nomor_inv);
+      const updated = exists
+        ? invoiceList.map((i) => (i.nomor_inv === inv.nomor_inv ? inv : i))
+        : [inv, ...invoiceList];
+      setInvoiceList(updated);
 
-    if (scriptUrl && isConnected) {
-      await saveToGAS(scriptUrl, 'invoices', inv);
-    }
+      if (scriptUrl && isConnected) {
+        try {
+          await saveToGAS(scriptUrl, 'invoices', inv);
+        } catch (err) {
+          console.error(err);
+          notify('Invoice tersimpan di lokal, namun gagal sinkron ke Google Sheets.', 'error');
+          return;
+        }
+      }
+      notify(`Invoice ${inv.nomor_inv} berhasil diterbitkan!`, 'success');
+    });
   };
 
   const updateInvoiceStatus = async (nomor_inv: string, status: 'Belum Bayar' | 'DP Diterima' | 'Lunas') => {
-    const updated = invoiceList.map((inv) =>
-      inv.nomor_inv === nomor_inv ? { ...inv, status_bayar: status } : inv
-    );
-    setInvoiceList(updated);
-    notify(`Status Invoice ${nomor_inv} diubah menjadi: ${status}`, 'success');
+    await runWithSaving(`Memperbarui status Invoice ${nomor_inv}...`, async () => {
+      const updated = invoiceList.map((inv) =>
+        inv.nomor_inv === nomor_inv ? { ...inv, status_bayar: status } : inv
+      );
+      setInvoiceList(updated);
 
-    const targetInv = updated.find((i) => i.nomor_inv === nomor_inv);
-    if (targetInv && scriptUrl && isConnected) {
-      await saveToGAS(scriptUrl, 'invoices', targetInv);
-    }
+      const targetInv = updated.find((i) => i.nomor_inv === nomor_inv);
+      if (targetInv && scriptUrl && isConnected) {
+        try {
+          await saveToGAS(scriptUrl, 'invoices', targetInv);
+        } catch (err) {
+          console.error(err);
+          notify('Status terupdate di lokal, namun gagal sinkron ke Google Sheets.', 'error');
+          return;
+        }
+      }
+      notify(`Status Invoice ${nomor_inv} diubah menjadi: ${status}`, 'success');
+    });
   };
 
   const addOrUpdateMonthlyBudget = async (item: MonthlyBudgetItem) => {
-    const exists = monthlyBudgetList.some((b) => b.id === item.id);
-    const updated = exists
-      ? monthlyBudgetList.map((b) => (b.id === item.id ? item : b))
-      : [...monthlyBudgetList, item];
-    setMonthlyBudgetList(updated);
-    notify(`Anggaran bulan ${item.nama_bulan} ${item.tahun} berhasil diperbarui!`, 'success');
+    await runWithSaving(`Menyimpan anggaran ${item.nama_bulan} ${item.tahun}...`, async () => {
+      const exists = monthlyBudgetList.some((b) => b.id === item.id);
+      const updated = exists
+        ? monthlyBudgetList.map((b) => (b.id === item.id ? item : b))
+        : [...monthlyBudgetList, item];
+      setMonthlyBudgetList(updated);
 
-    if (scriptUrl && isConnected) {
-      await saveToGAS(scriptUrl, 'anggaranRealisasi', item);
-    }
+      if (scriptUrl && isConnected) {
+        try {
+          await saveToGAS(scriptUrl, 'anggaranRealisasi', item);
+        } catch (err) {
+          console.error(err);
+          notify('Anggaran tersimpan di lokal, namun gagal sinkron ke Google Sheets.', 'error');
+          return;
+        }
+      }
+      notify(`Anggaran bulan ${item.nama_bulan} ${item.tahun} berhasil diperbarui!`, 'success');
+    });
   };
 
   const updatePayrollConfig = async (cfg: PayrollConfig) => {
-    setPayrollConfig(cfg);
-    // Sync default tunjangan tetap ke master staff & draft payroll bulan berjalan
-    setPayrollStaffList((prev) =>
-      prev.map((st) => ({ ...st, tunjangan_tetap: cfg.tunjangan_tetap_default }))
-    );
-    setPayrollList((prev) =>
-      prev.map((item) => {
-        if (item.status_bayar !== 'Draft') return item;
-        const newLemburEntries = item.lembur_entries.map((lb) => ({
-          ...lb,
-          tarif_per_jam: cfg.tarif_lembur_per_jam,
-          total: Number(lb.jumlah_jam) * Number(cfg.tarif_lembur_per_jam)
-        }));
-        const totalLembur = newLemburEntries.reduce((acc, curr) => acc + curr.total, 0);
-        const totalUpahTetap = Number(cfg.tunjangan_tetap_default) + Number(item.tunjangan_jabatan);
-        const totalUpahTidakTetap =
-          Number(item.total_transport) +
-          Number(item.total_uang_makan) +
-          totalLembur +
-          Number(item.total_insentif);
-        return {
-          ...item,
-          tunjangan_tetap: cfg.tunjangan_tetap_default,
-          total_upah_tetap: totalUpahTetap,
-          lembur_entries: newLemburEntries,
-          total_lembur: totalLembur,
-          total_upah_tidak_tetap: totalUpahTidakTetap,
-          total_gaji: totalUpahTetap + totalUpahTidakTetap
-        };
-      })
-    );
-    notify('Pengaturan tarif tetap & lembur payroll berhasil diperbarui!', 'success');
-    if (scriptUrl && isConnected) {
-      await saveToGAS(scriptUrl, 'payrollConfig', cfg);
-    }
+    await runWithSaving('Menyimpan pengaturan tarif tetap payroll...', async () => {
+      setPayrollConfig(cfg);
+      // Sync default tunjangan tetap ke master staff & draft payroll bulan berjalan
+      setPayrollStaffList((prev) =>
+        prev.map((st) => ({ ...st, tunjangan_tetap: cfg.tunjangan_tetap_default }))
+      );
+      setPayrollList((prev) =>
+        prev.map((item) => {
+          if (item.status_bayar !== 'Draft') return item;
+          const newLemburEntries = item.lembur_entries.map((lb) => ({
+            ...lb,
+            tarif_per_jam: cfg.tarif_lembur_per_jam,
+            total: Number(lb.jumlah_jam) * Number(cfg.tarif_lembur_per_jam)
+          }));
+          const totalLembur = newLemburEntries.reduce((acc, curr) => acc + curr.total, 0);
+          const totalUpahTetap = Number(cfg.tunjangan_tetap_default) + Number(item.tunjangan_jabatan);
+          const totalUpahTidakTetap =
+            Number(item.total_transport) +
+            Number(item.total_uang_makan) +
+            totalLembur +
+            Number(item.total_insentif);
+          return {
+            ...item,
+            tunjangan_tetap: cfg.tunjangan_tetap_default,
+            total_upah_tetap: totalUpahTetap,
+            lembur_entries: newLemburEntries,
+            total_lembur: totalLembur,
+            total_upah_tidak_tetap: totalUpahTidakTetap,
+            total_gaji: totalUpahTetap + totalUpahTidakTetap
+          };
+        })
+      );
+      if (scriptUrl && isConnected) {
+        try {
+          await saveToGAS(scriptUrl, 'payrollConfig', cfg);
+        } catch (err) {
+          console.error(err);
+        }
+      }
+      notify('Pengaturan tarif tetap & lembur payroll berhasil diperbarui!', 'success');
+    });
   };
 
   const savePayrollStaff = async (staff: PayrollStaffMaster) => {
-    const exists = payrollStaffList.some((s) => s.id === staff.id);
-    const updated = exists
-      ? payrollStaffList.map((s) => (s.id === staff.id ? staff : s))
-      : [...payrollStaffList, staff];
-    setPayrollStaffList(updated);
+    await runWithSaving(`Menyimpan data staff ${staff.nama}...`, async () => {
+      const exists = payrollStaffList.some((s) => s.id === staff.id);
+      const updated = exists
+        ? payrollStaffList.map((s) => (s.id === staff.id ? staff : s))
+        : [...payrollStaffList, staff];
+      setPayrollStaffList(updated);
 
-    // Sync tunjangan jabatan & nama ke Draft payroll yang sudah ada
-    setPayrollList((prev) =>
-      prev.map((item) => {
-        if (item.staff_id !== staff.id || item.status_bayar !== 'Draft') return item;
-        const totalUpahTetap = Number(staff.tunjangan_tetap) + Number(staff.tunjangan_jabatan);
-        return {
-          ...item,
-          nama_staff: staff.nama,
-          jabatan: staff.jabatan,
-          tunjangan_tetap: staff.tunjangan_tetap,
-          tunjangan_jabatan: staff.tunjangan_jabatan,
-          total_upah_tetap: totalUpahTetap,
-          total_gaji: totalUpahTetap + Number(item.total_upah_tidak_tetap)
-        };
-      })
-    );
+      // Sync tunjangan jabatan & nama ke Draft payroll yang sudah ada
+      setPayrollList((prev) =>
+        prev.map((item) => {
+          if (item.staff_id !== staff.id || item.status_bayar !== 'Draft') return item;
+          const totalUpahTetap = Number(staff.tunjangan_tetap) + Number(staff.tunjangan_jabatan);
+          return {
+            ...item,
+            nama_staff: staff.nama,
+            jabatan: staff.jabatan,
+            tunjangan_tetap: staff.tunjangan_tetap,
+            tunjangan_jabatan: staff.tunjangan_jabatan,
+            total_upah_tetap: totalUpahTetap,
+            total_gaji: totalUpahTetap + Number(item.total_upah_tidak_tetap)
+          };
+        })
+      );
 
-    notify(`Data gaji tetap ${staff.nama} (${staff.jabatan}) berhasil disimpan!`, 'success');
-    if (scriptUrl && isConnected) {
-      await saveToGAS(scriptUrl, 'payrollStaff', staff);
-    }
+      if (scriptUrl && isConnected) {
+        try {
+          await saveToGAS(scriptUrl, 'payrollStaff', staff);
+        } catch (err) {
+          console.error(err);
+          notify('Data staff tersimpan di lokal, namun gagal sinkron ke Google Sheets.', 'error');
+          return;
+        }
+      }
+      notify(`Data gaji tetap ${staff.nama} (${staff.jabatan}) berhasil disimpan!`, 'success');
+    });
   };
 
   const deletePayrollStaff = (staffId: string) => {
@@ -597,16 +694,24 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const savePayrollItem = async (item: PayrollMonthlyItem) => {
-    const exists = payrollList.some((p) => p.id === item.id);
-    const updated = exists
-      ? payrollList.map((p) => (p.id === item.id ? item : p))
-      : [...payrollList, item];
-    setPayrollList(updated);
-    notify(`Payroll ${item.nama_staff} (${item.nama_bulan} ${item.tahun}) berhasil disimpan!`, 'success');
+    await runWithSaving(`Menyimpan payroll ${item.nama_staff}...`, async () => {
+      const exists = payrollList.some((p) => p.id === item.id);
+      const updated = exists
+        ? payrollList.map((p) => (p.id === item.id ? item : p))
+        : [...payrollList, item];
+      setPayrollList(updated);
 
-    if (scriptUrl && isConnected) {
-      await saveToGAS(scriptUrl, 'payroll', item);
-    }
+      if (scriptUrl && isConnected) {
+        try {
+          await saveToGAS(scriptUrl, 'payroll', item);
+        } catch (err) {
+          console.error(err);
+          notify('Payroll tersimpan di lokal, namun gagal sinkron ke Google Sheets.', 'error');
+          return;
+        }
+      }
+      notify(`Payroll ${item.nama_staff} (${item.nama_bulan} ${item.tahun}) berhasil disimpan!`, 'success');
+    });
   };
 
   const initializePayrollMonth = (tahun: number, bulan: number, namaBulan: string) => {
@@ -655,49 +760,65 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const markPayrollPaid = async (id: string, recordToLedger = false) => {
-    const today = new Date().toISOString().split('T')[0];
     const target = payrollList.find((p) => p.id === id);
     if (!target) return;
 
-    const updatedItem: PayrollMonthlyItem = {
-      ...target,
-      status_bayar: 'Sudah Dibayar',
-      tanggal_bayar: today
-    };
+    await runWithSaving(`Memproses pembayaran gaji ${target.nama_staff}...`, async () => {
+      const today = new Date().toISOString().split('T')[0];
+      const updatedItem: PayrollMonthlyItem = {
+        ...target,
+        status_bayar: 'Sudah Dibayar',
+        tanggal_bayar: today
+      };
 
-    setPayrollList(payrollList.map((p) => (p.id === id ? updatedItem : p)));
-    notify(`Gaji ${target.nama_staff} (${target.nama_bulan} ${target.tahun}) ditandai Sudah Dibayar!`, 'success');
+      setPayrollList((prev) => prev.map((p) => (p.id === id ? updatedItem : p)));
 
-    if (recordToLedger) {
-      await addLedgerEntry({
-        tanggal: today,
-        kode_akun: '5200-00-010',
-        nama_akun: 'Upah Tukang & Welder',
-        kategori: 'Payroll & Gaji',
-        deskripsi: `Pembayaran Payroll ${target.nama_bulan} ${target.tahun} - ${target.nama_staff} (${target.jabatan})`,
-        kas_masuk: 0,
-        kas_keluar: target.total_gaji,
-        bukti_nota: target.id,
-        pic_admin: currentAdmin.name
-      });
-    }
+      if (recordToLedger) {
+        await addLedgerEntry({
+          tanggal: today,
+          kode_akun: '5200-00-010',
+          nama_akun: 'Upah Tukang & Welder',
+          kategori: 'Payroll & Gaji',
+          deskripsi: `Pembayaran Payroll ${target.nama_bulan} ${target.tahun} - ${target.nama_staff} (${target.jabatan})`,
+          kas_masuk: 0,
+          kas_keluar: target.total_gaji,
+          bukti_nota: target.id,
+          pic_admin: currentAdmin.name
+        });
+      }
 
-    if (scriptUrl && isConnected) {
-      await saveToGAS(scriptUrl, 'payroll', updatedItem);
-    }
+      if (scriptUrl && isConnected) {
+        try {
+          await saveToGAS(scriptUrl, 'payroll', updatedItem);
+        } catch (err) {
+          console.error(err);
+          notify('Status lunas tersimpan di lokal, namun gagal sinkron ke Google Sheets.', 'error');
+          return;
+        }
+      }
+      notify(`Gaji ${target.nama_staff} (${target.nama_bulan} ${target.tahun}) ditandai Sudah Dibayar!`, 'success');
+    });
   };
 
   const saveAdmin = async (admin: AdminUser) => {
-    const exists = admins.some((a) => a.id === admin.id);
-    const updated = exists
-      ? admins.map((a) => (a.id === admin.id ? admin : a))
-      : [...admins, admin];
-    setAdmins(updated);
-    notify(`Data admin ${admin.name} berhasil disimpan!`, 'success');
+    await runWithSaving(`Menyimpan data admin ${admin.name}...`, async () => {
+      const exists = admins.some((a) => a.id === admin.id);
+      const updated = exists
+        ? admins.map((a) => (a.id === admin.id ? admin : a))
+        : [...admins, admin];
+      setAdmins(updated);
 
-    if (scriptUrl && isConnected) {
-      await saveToGAS(scriptUrl, 'admins', admin);
-    }
+      if (scriptUrl && isConnected) {
+        try {
+          await saveToGAS(scriptUrl, 'admins', admin);
+        } catch (err) {
+          console.error(err);
+          notify('Data admin tersimpan di lokal, namun gagal sinkron ke Google Sheets.', 'error');
+          return;
+        }
+      }
+      notify(`Data admin ${admin.name} berhasil disimpan!`, 'success');
+    });
   };
 
   return (
@@ -726,6 +847,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         updateScriptUrl,
         isConnected,
         isLoading,
+        isSaving,
+        savingText,
         notification,
         notify,
         refreshFromGAS,

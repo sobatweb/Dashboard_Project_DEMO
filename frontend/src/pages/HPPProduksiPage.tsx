@@ -13,7 +13,8 @@ import {
   ChevronUp,
   Edit2,
   Copy,
-  Layers
+  Layers,
+  Loader2
 } from 'lucide-react';
 import type { HPPItem, HPPMaterialRow, HPPJasaRow, QuotationItem } from '../types';
 import { formatDateClean, formatRupiah, getTodayDateString, sortList, type SortOrder } from '../services/utils';
@@ -79,7 +80,7 @@ const DEFAULT_NEW_JASA: HPPJasaRow[] = [
 ];
 
 export const HPPProduksiPage: React.FC = () => {
-  const { hppList, stokList, addOrUpdateHPP, deleteHPP, saveQuotation, setActiveTab, currentAdmin } = useApp();
+  const { hppList, stokList, addOrUpdateHPP, deleteHPP, saveQuotation, setActiveTab, currentAdmin, isSaving } = useApp();
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -1092,17 +1093,19 @@ export const HPPProduksiPage: React.FC = () => {
               <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-100">
                 <button
                   type="button"
+                  disabled={isSaving}
                   onClick={() => setIsModalOpen(false)}
-                  className="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 font-semibold hover:bg-slate-100 cursor-pointer"
+                  className="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 font-semibold hover:bg-slate-100 cursor-pointer disabled:opacity-50"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold shadow-xs cursor-pointer flex items-center gap-1.5"
+                  disabled={isSaving}
+                  className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white font-bold shadow-xs cursor-pointer flex items-center gap-1.5"
                 >
-                  <CheckCircle2 className="w-4 h-4" />
-                  {editingId ? 'Simpan Perubahan Unit' : 'Simpan Unit HPP'}
+                  {isSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
+                  {isSaving ? 'Menyimpan...' : editingId ? 'Simpan Perubahan Unit' : 'Simpan Unit HPP'}
                 </button>
               </div>
             </form>

@@ -7,7 +7,8 @@ import {
   Search, 
   History, 
   PackagePlus,
-  Layers
+  Layers,
+  Loader2
 } from 'lucide-react';
 import type { StokItem } from '../types';
 import { formatDateClean, formatRupiah, getTodayDateString, sortList, type SortOrder } from '../services/utils';
@@ -15,7 +16,7 @@ import { SortControl } from '../components/SortControl';
 import { APP_CONFIG } from '../config';
 
 export const StokPage: React.FC = () => {
-  const { stokList, mutasiList, addOrUpdateStok, recordMutasi, currentAdmin } = useApp();
+  const { stokList, mutasiList, addOrUpdateStok, recordMutasi, currentAdmin, isSaving } = useApp();
 
   const [activeTab, setActiveTab] = useState<'daftar' | 'mutasi'>('daftar');
   const [searchTerm, setSearchTerm] = useState('');
@@ -555,16 +556,19 @@ export const StokPage: React.FC = () => {
               <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-200">
                 <button
                   type="button"
+                  disabled={isSaving}
                   onClick={() => setIsAddModalOpen(false)}
-                  className="px-4 py-2 rounded-xl border-2 border-slate-300 text-slate-700 hover:bg-slate-100 cursor-pointer"
+                  className="px-4 py-2 rounded-xl border-2 border-slate-300 text-slate-700 hover:bg-slate-100 cursor-pointer disabled:opacity-50"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
-                  className="px-6 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white font-black shadow-md cursor-pointer"
+                  disabled={isSaving}
+                  className="px-6 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-600 disabled:bg-emerald-400 text-white font-black shadow-md cursor-pointer flex items-center gap-2"
                 >
-                  SIMPAN MATERIAL
+                  {isSaving && <Loader2 className="w-4 h-4 animate-spin" />}
+                  {isSaving ? 'MENYIMPAN...' : 'SIMPAN MATERIAL'}
                 </button>
               </div>
             </form>
@@ -638,16 +642,19 @@ export const StokPage: React.FC = () => {
               <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-200">
                 <button
                   type="button"
+                  disabled={isSaving}
                   onClick={() => setIsMutasiModalOpen(false)}
-                  className="px-4 py-2 rounded-xl border-2 border-slate-300 text-slate-700 hover:bg-slate-100 cursor-pointer"
+                  className="px-4 py-2 rounded-xl border-2 border-slate-300 text-slate-700 hover:bg-slate-100 cursor-pointer disabled:opacity-50"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
-                  className="px-6 py-2 rounded-xl bg-amber-700 hover:bg-amber-600 text-white font-black shadow-md cursor-pointer"
+                  disabled={isSaving}
+                  className="px-6 py-2 rounded-xl bg-amber-700 hover:bg-amber-600 disabled:bg-amber-400 text-white font-black shadow-md cursor-pointer flex items-center gap-2"
                 >
-                  SIMPAN MUTASI
+                  {isSaving && <Loader2 className="w-4 h-4 animate-spin" />}
+                  {isSaving ? 'MENYIMPAN...' : 'SIMPAN MUTASI'}
                 </button>
               </div>
             </form>

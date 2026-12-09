@@ -16,7 +16,8 @@ import {
   Edit2,
   Users,
   BarChart3,
-  Check
+  Check,
+  Loader2
 } from 'lucide-react';
 import type {
   PayrollMonthlyItem,
@@ -56,7 +57,8 @@ export const PayrollPage: React.FC = () => {
     initializePayrollMonth,
     markPayrollPaid,
     hppList,
-    setPrintableDoc
+    setPrintableDoc,
+    isSaving
   } = useApp();
 
   // Periode & Sub-Tab
@@ -95,6 +97,7 @@ export const PayrollPage: React.FC = () => {
 
   // Config & Staff Master modal states
   const [cfgDraft, setCfgDraft] = useState<PayrollConfig>(payrollConfig);
+  const [staffJabatanDrafts, setStaffJabatanDrafts] = useState<Record<string, number>>({});
   const [newStaffNama, setNewStaffNama] = useState<string>('');
   const [newStaffJabatan, setNewStaffJabatan] = useState<string>('');
   const [newStaffTunjJabatan, setNewStaffTunjJabatan] = useState<number>(500000);
@@ -286,6 +289,11 @@ export const PayrollPage: React.FC = () => {
   // Config & Staff Master Handlers
   const handleOpenConfigModal = () => {
     setCfgDraft(payrollConfig);
+    const map: Record<string, number> = {};
+    payrollStaffList.forEach((st) => {
+      map[st.id] = st.tunjangan_jabatan;
+    });
+    setStaffJabatanDrafts(map);
     setIsConfigModalOpen(true);
   };
 
@@ -293,6 +301,11 @@ export const PayrollPage: React.FC = () => {
     e.preventDefault();
     await updatePayrollConfig(cfgDraft);
     setIsConfigModalOpen(false);
+  };
+
+  const handleSaveStaffRow = async (st: PayrollStaffMaster) => {
+    const val = staffJabatanDrafts[st.id] ?? st.tunjangan_jabatan;
+    await savePayrollStaff({ ...st, tunjangan_jabatan: Number(val) || 0 });
   };
 
   const handleAddNewStaff = async () => {
@@ -1292,17 +1305,19 @@ export const PayrollPage: React.FC = () => {
               <div className="flex items-center justify-end gap-2.5 pt-2">
                 <button
                   type="button"
+                  disabled={isSaving}
                   onClick={() => setEditingPayroll(null)}
-                  className="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 font-semibold text-xs sm:text-sm hover:bg-slate-100 cursor-pointer"
+                  className="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 font-semibold text-xs sm:text-sm hover:bg-slate-100 cursor-pointer disabled:opacity-50"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs sm:text-sm shadow-xs cursor-pointer flex items-center gap-1.5"
+                  disabled={isSaving}
+                  className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white font-bold text-xs sm:text-sm shadow-xs cursor-pointer flex items-center gap-1.5"
                 >
-                  <CheckCircle2 className="w-4 h-4" />
-                  Simpan Data Payroll
+                  {isSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
+                  {isSaving ? 'Menyimpan...' : 'Simpan Data Payroll'}
                 </button>
               </div>
             </form>
@@ -1367,9 +1382,11 @@ export const PayrollPage: React.FC = () => {
               <div className="flex justify-end">
                 <button
                   type="submit"
-                  className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs cursor-pointer"
+                  disabled={isSaving}
+                  className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white text-xs font-bold shadow-xs cursor-pointer flex items-center gap-1.5"
                 >
-                  Simpan Tarif Global
+                  {isSaving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  {isSaving ? 'Menyimpan...' : 'Simpan Tarif Global'}
                 </button>
               </div>
             </form>
@@ -1382,34 +1399,52 @@ export const PayrollPage: React.FC = () => {
               </div>
 
               <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden text-xs">
-                {payrollStaffList.map((st) => (
-                  <div key={st.id} className="p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-white">
-                    <div>
-                      <p className="font-bold text-slate-900">{st.nama} <span className="text-slate-400 font-mono text-[10px]">({st.id})</span></p>
-                      <p className="text-slate-500">{st.jabatan}</p>
+                {payrollStaffList.map((st) => {
+                  const draftVal = staffJabatanDrafts[st.id] ?? st.tunjangan_jabatan;
+                  const isDirty = Number(draftVal) !== Number(st.tunjangan_jabatan);
+                  return (
+                    <div key={st.id} className="p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-white">
+                      <div>
+                        <p className="font-bold text-slate-900">{st.nama} <span className="text-slate-400 font-mono text-[10px]">({st.id})</span></p>
+                        <p className="text-slate-500">{st.jabatan}</p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className="text-[11px] text-slate-500">Tunj. Jabatan:</span>
+                        <input
+                          type="number"
+                          min="0"
+                          value={draftVal}
+                          onChange={(e) =>
+                            setStaffJabatanDrafts((prev) => ({
+                              ...prev,
+                              [st.id]: Number(e.target.value)
+                            }))
+                          }
+                          className="w-32 p-1.5 rounded-lg border border-slate-300 text-right font-bold text-slate-900"
+                        />
+                        {isDirty && (
+                          <button
+                            type="button"
+                            disabled={isSaving}
+                            onClick={() => handleSaveStaffRow(st)}
+                            className="px-2.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold text-[11px] flex items-center gap-1 cursor-pointer"
+                          >
+                            {isSaving && <Loader2 className="w-3 h-3 animate-spin" />}
+                            Simpan
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => deletePayrollStaff(st.id)}
+                          className="p-1.5 text-rose-500 hover:text-rose-700 cursor-pointer"
+                          title="Hapus staff"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
                     </div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-[11px] text-slate-500">Tunj. Jabatan:</span>
-                      <input
-                        type="number"
-                        min="0"
-                        value={st.tunjangan_jabatan}
-                        onChange={(e) =>
-                          savePayrollStaff({ ...st, tunjangan_jabatan: Number(e.target.value) })
-                        }
-                        className="w-32 p-1.5 rounded-lg border border-slate-300 text-right font-bold text-slate-900"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => deletePayrollStaff(st.id)}
-                        className="p-1.5 text-rose-500 hover:text-rose-700 cursor-pointer"
-                        title="Hapus staff"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
 
               {/* Form Tambah Staff Baru */}
@@ -1447,11 +1482,12 @@ export const PayrollPage: React.FC = () => {
                 <div className="col-span-4 sm:col-span-2">
                   <button
                     type="button"
+                    disabled={isSaving}
                     onClick={handleAddNewStaff}
-                    className="w-full py-2 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-bold flex items-center justify-center gap-1 cursor-pointer"
+                    className="w-full py-2 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:bg-slate-500 text-white font-bold flex items-center justify-center gap-1 cursor-pointer"
                   >
-                    <Plus className="w-3.5 h-3.5" />
-                    Tambah
+                    {isSaving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
+                    {isSaving ? 'Menyimpan...' : 'Tambah'}
                   </button>
                 </div>
               </div>
@@ -1486,17 +1522,20 @@ export const PayrollPage: React.FC = () => {
             <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
               <button
                 type="button"
+                disabled={isSaving}
                 onClick={() => setPayConfirmItem(null)}
-                className="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 text-xs font-semibold hover:bg-slate-100 cursor-pointer"
+                className="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 text-xs font-semibold hover:bg-slate-100 cursor-pointer disabled:opacity-50"
               >
                 Batal
               </button>
               <button
                 type="button"
+                disabled={isSaving}
                 onClick={handleConfirmPay}
-                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:bg-emerald-400 text-white text-xs font-bold shadow-xs cursor-pointer flex items-center gap-1.5"
               >
-                Konfirmasi Sudah Dibayar
+                {isSaving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                {isSaving ? 'Memproses...' : 'Konfirmasi Sudah Dibayar'}
               </button>
             </div>
           </div>

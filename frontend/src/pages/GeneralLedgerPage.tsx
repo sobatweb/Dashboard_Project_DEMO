@@ -11,7 +11,8 @@ import {
   Printer,
   List,
   Layers,
-  Clock
+  Clock,
+  Loader2
 } from 'lucide-react';
 import type { AccountCode, LedgerItem } from '../types';
 import {
@@ -46,7 +47,7 @@ const ACC_SORT_OPTIONS = [
 ];
 
 export const GeneralLedgerPage: React.FC = () => {
-  const { ledgerList, addLedgerEntry, accountCodeList, addAccountCode, currentAdmin } = useApp();
+  const { ledgerList, addLedgerEntry, accountCodeList, addAccountCode, currentAdmin, isSaving } = useApp();
 
   const [selectedAkun, setSelectedAkun] = useState<string>('Semua');
   const [searchTerm, setSearchTerm] = useState('');
@@ -1104,16 +1105,19 @@ export const GeneralLedgerPage: React.FC = () => {
               <div className="flex items-center justify-end gap-2.5 pt-4 border-t border-slate-100">
                 <button
                   type="button"
+                  disabled={isSaving}
                   onClick={() => setIsTrxModalOpen(false)}
-                  className="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 font-semibold hover:bg-slate-100 cursor-pointer"
+                  className="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 font-semibold hover:bg-slate-100 cursor-pointer disabled:opacity-50"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold shadow-xs cursor-pointer"
+                  disabled={isSaving}
+                  className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white font-bold shadow-xs cursor-pointer flex items-center gap-2"
                 >
-                  Simpan Transaksi
+                  {isSaving && <Loader2 className="w-4 h-4 animate-spin" />}
+                  {isSaving ? 'Menyimpan...' : 'Simpan Transaksi'}
                 </button>
               </div>
             </form>

@@ -7,7 +7,8 @@ import {
   Trash2, 
   ReceiptText,
   Search,
-  CheckCircle2
+  CheckCircle2,
+  Loader2
 } from 'lucide-react';
 import type { QuotationItem, QuotationItemDetail, InvoiceItem } from '../types';
 import { formatDateClean, formatRupiah, getTodayDateString, angkaKeTerbilang, sortList, type SortOrder } from '../services/utils';
@@ -21,7 +22,8 @@ export const QuotationPage: React.FC = () => {
     saveInvoice, 
     setActiveTab, 
     setPrintableDoc, 
-    currentAdmin 
+    currentAdmin,
+    isSaving
   } = useApp();
 
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -534,16 +536,19 @@ export const QuotationPage: React.FC = () => {
               <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-100">
                 <button
                   type="button"
+                  disabled={isSaving}
                   onClick={() => setIsModalOpen(false)}
-                  className="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 font-semibold hover:bg-slate-100 cursor-pointer"
+                  className="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 font-semibold hover:bg-slate-100 cursor-pointer disabled:opacity-50"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold shadow-xs transition cursor-pointer"
+                  disabled={isSaving}
+                  className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white font-bold shadow-xs transition cursor-pointer flex items-center gap-2"
                 >
-                  Simpan & Pratinjau SPH
+                  {isSaving && <Loader2 className="w-4 h-4 animate-spin" />}
+                  {isSaving ? 'Menyimpan...' : 'Simpan & Pratinjau SPH'}
                 </button>
               </div>
 

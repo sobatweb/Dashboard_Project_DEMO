@@ -4,6 +4,7 @@ import { Navbar } from './components/Navbar';
 import { Sidebar } from './components/Sidebar';
 import { NotificationToast } from './components/NotificationToast';
 import { PrintableDocument } from './components/PrintableDocument';
+import { SavingOverlay } from './components/SavingOverlay';
 import { ROLE_PERMISSIONS } from './types';
 
 import { OverviewPage } from './pages/OverviewPage';
@@ -70,6 +71,7 @@ const DashboardContent: React.FC = () => {
 
       <NotificationToast />
       <PrintableDocument />
+      <SavingOverlay />
     </div>
   );
 };
