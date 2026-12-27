@@ -120,6 +120,64 @@ export const angkaKeTerbilang = (nilai: number): string => {
   return `${hasil} Rupiah`;
 };
 
+/**
+ * Mengambil kode induk material dari kode per-project.
+ * "PLCSI-0001" -> "PLCSI". Kode tanpa sufiks angka dikembalikan apa adanya.
+ */
+export const extractKodeInduk = (kodeBarang: string | undefined | null): string => {
+  const code = String(kodeBarang || '').trim().toUpperCase();
+  const match = /^(.*)-(\d{3,})$/.exec(code);
+  return match ? match[1] : code;
+};
+
+/**
+ * Menyingkat nama material jadi kode induk, misal
+ * "Plat Chassis Stainless Inner" -> "PLACSI".
+ * Pola: 3 huruf pertama kata pertama + huruf pertama tiap kata berikutnya.
+ */
+export const singkatNamaMaterial = (nama: string): string => {
+  const bersih = String(nama || '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9\s]/g, ' ')
+    .trim();
+
+  const kata = bersih.split(/\s+/).filter(Boolean);
+  if (kata.length === 0) return 'MAT';
+
+  let kode = kata[0].slice(0, 3);
+  for (let i = 1; i < kata.length && kode.length < 6; i++) {
+    kode += kata[i].slice(0, 1);
+  }
+
+  return kode.slice(0, 6) || 'MAT';
+};
+
+/**
+ * Membuat kode material unik per project: <KODE_INDUK>-0001, -0002, dst.
+ * Nomor urut diambil dari kode yang sudah ada agar tidak pernah bentrok,
+ * meskipun ada baris yang sudah dihapus.
+ */
+export const generateProjectMaterialCode = (
+  kodeInduk: string,
+  existingCodes: string[]
+): string => {
+  const base = String(kodeInduk || '').trim().toUpperCase().replace(/\s+/g, '');
+  if (!base) return '';
+
+  const escaped = base.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const pattern = new RegExp(`^${escaped}-(\\d+)$`);
+
+  let maxSeq = 0;
+  existingCodes.forEach((code) => {
+    const match = pattern.exec(String(code || '').trim().toUpperCase());
+    if (match) {
+      maxSeq = Math.max(maxSeq, Number(match[1]) || 0);
+    }
+  });
+
+  return `${base}-${String(maxSeq + 1).padStart(4, '0')}`;
+};
+
 export type SortOrder = 'asc' | 'desc';
 
 /**

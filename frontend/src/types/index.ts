@@ -58,9 +58,13 @@ export interface LedgerItem {
   pic_admin: string;
 }
 
-// Stok Barang Karoseri
+// Stok Barang Karoseri = MASTER material gudang. Satu material satu baris.
+// Pemakaian per project tidak disimpan di sini, melainkan dihitung dari
+// material_rows tiap HPP. Menyimpan HPP mengurangi 'terpakai' material ini,
+// dan menghapus HPP mengembalikannya.
 export interface StokItem {
-  kode_barang: string;
+  kode_barang: string; // Kode unik material, e.g. "PLT-001" atau "PLASS3"
+  kode_induk?: string; // Kode dasar untuk menomori pemakaian, e.g. "PLASS3"
   nama_barang: string;
   kategori: string;
   spesifikasi: string;
@@ -72,7 +76,21 @@ export interface StokItem {
   lokasi_gudang: string;
   status_stok: 'Aman' | 'Menipis' | 'Kritis';
   updated_at: string;
+  // Kolom lama, tidak dipakai lagi: relasi project kini diambil dari HPP
+  kode_proyek?: string;
+  nama_proyek?: string;
+  // Jejak perubahan harga satuan (harga disimpan per baris project)
+  harga_updated_at?: string; // Format YYYY-MM-DD HH:mm:ss
+  harga_updated_by?: string; // Nama admin yang terakhir mengubah harga
+  // Asal baris: 'hpp' = diturunkan dari material HPP (ikut terhapus kalau
+  // materialnya dihapus di HPP), 'manual' = diinput sendiri di menu Stok
+  sumber?: 'hpp' | 'manual';
 }
+
+// Nilai filter pada halaman Stok
+export const FILTER_SEMUA_STOK = '__ALL__';        // Seluruh material yang ada
+export const FILTER_SEMUA_PROJECT = '__PROJECTS__'; // Dikelompokkan per project
+export const FILTER_TANPA_PROJECT = '__UMUM__';     // Belum dipakai project manapun
 
 // Mutasi Stok
 export interface MutasiStokItem {
@@ -84,11 +102,17 @@ export interface MutasiStokItem {
   jumlah: number;
   keterangan: string;
   pj_admin: string;
+  // Project asal material (ikut dari baris stok yang dimutasi)
+  kode_proyek?: string;
+  nama_proyek?: string;
 }
 
 // Detail Material untuk HPP
+// HPP tidak membuat material baru: ia MEMAKAI material yang ada di menu Stok.
 export interface HPPMaterialRow {
   id: string;
+  kode_barang?: string;  // Material di menu Stok yang dipakai baris ini
+  kode_alokasi?: string; // Kode pemakaian per project, e.g. "PLASS3-0001"
   kategori: string; // Plat / Besi / Interior / Komponen
   nama_material: string;
   ukuran_spesifikasi: string; // Ukuran detail (e.g. 1.2x2.4m tebal 2mm, 40x40 pjg 6m)

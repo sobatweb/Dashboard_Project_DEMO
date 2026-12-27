@@ -247,6 +247,9 @@ export const initialLedger: LedgerItem[] = [
 export const initialStok: StokItem[] = [
   {
     kode_barang: 'PLT-001',
+    kode_induk: 'PLT-001',
+    kode_proyek: '',
+    nama_proyek: '',
     nama_barang: 'Plat Stainless Steel 304',
     kategori: 'Plat Karoseri',
     spesifikasi: '1.2 x 2.4 m tebal 1.5 mm (Food & Medical Grade)',
@@ -261,6 +264,9 @@ export const initialStok: StokItem[] = [
   },
   {
     kode_barang: 'PLT-002',
+    kode_induk: 'PLT-002',
+    kode_proyek: '',
+    nama_proyek: '',
     nama_barang: 'Plat Bordes Aluminium',
     kategori: 'Plat Karoseri',
     spesifikasi: '1.2 x 2.4 m tebal 2.0 mm (Lantai Pijakan Anti Selip)',
@@ -275,6 +281,9 @@ export const initialStok: StokItem[] = [
   },
   {
     kode_barang: 'BSI-001',
+    kode_induk: 'BSI-001',
+    kode_proyek: '',
+    nama_proyek: '',
     nama_barang: 'Besi Hollow Galvanis 40x40',
     kategori: 'Besi Rangka',
     spesifikasi: '40 x 40 x 1.8 mm (Panjang 6 Meter)',
@@ -289,6 +298,9 @@ export const initialStok: StokItem[] = [
   },
   {
     kode_barang: 'BSI-002',
+    kode_induk: 'BSI-002',
+    kode_proyek: '',
+    nama_proyek: '',
     nama_barang: 'Besi Hollow Galvanis 40x80',
     kategori: 'Besi Rangka',
     spesifikasi: '40 x 80 x 2.0 mm (Panjang 6 Meter)',
@@ -303,6 +315,9 @@ export const initialStok: StokItem[] = [
   },
   {
     kode_barang: 'INT-001',
+    kode_induk: 'INT-001',
+    kode_proyek: '',
+    nama_proyek: '',
     nama_barang: 'Polywood Karoseri 15mm',
     kategori: 'Interior & Lantai',
     spesifikasi: 'Tebal 15mm Grade Karoseri Tahan Air',
@@ -317,6 +332,9 @@ export const initialStok: StokItem[] = [
   },
   {
     kode_barang: 'INT-002',
+    kode_induk: 'INT-002',
+    kode_proyek: '',
+    nama_proyek: '',
     nama_barang: 'Vinyl Lantai Medis Antibakteri',
     kategori: 'Interior & Lantai',
     spesifikasi: 'Tebal 2.0mm Hospital Grade Anti Bakteri',
@@ -331,6 +349,9 @@ export const initialStok: StokItem[] = [
   },
   {
     kode_barang: 'MED-001',
+    kode_induk: 'MED-001',
+    kode_proyek: '',
+    nama_proyek: '',
     nama_barang: 'Rotary Strobo Lightbar LED',
     kategori: 'Perlengkapan Khusus',
     spesifikasi: 'Warna Merah-Biru + Sirine Multisuara & Mic',
@@ -345,6 +366,9 @@ export const initialStok: StokItem[] = [
   },
   {
     kode_barang: 'MED-002',
+    kode_induk: 'MED-002',
+    kode_proyek: '',
+    nama_proyek: '',
     nama_barang: 'Ambulance Roll-in Stretcher SS',
     kategori: 'Perlengkapan Khusus',
     spesifikasi: 'Aluminium SS Otomatis Masuk Ambulan + Matras',
@@ -356,6 +380,102 @@ export const initialStok: StokItem[] = [
     lokasi_gudang: 'Ruang Alat D-2',
     status_stok: 'Aman',
     updated_at: '2026-11-20'
+  },
+  // ==========================================
+  // CONTOH MATERIAL TERIKAT PROJECT
+  // Material yang sama dipakai di project berbeda = baris terpisah
+  // dengan kode induk sama namun nomor urut berbeda.
+  // ==========================================
+  {
+    kode_barang: 'PLCSI-0001',
+    kode_induk: 'PLCSI',
+    kode_proyek: 'HPP-UNIT-001',
+    nama_proyek: 'Ambulance Standar',
+    nama_barang: 'Plat Chassis Stainless Inner',
+    kategori: 'Plat Karoseri',
+    spesifikasi: '1.2 x 2.4 m tebal 1.2 mm (Dinding Dalam)',
+    satuan: 'Lembar',
+    stok_masuk: 12,
+    terpakai: 7,
+    sisa_barang: 5,
+    harga_satuan: 1420000,
+    lokasi_gudang: 'Rak Plat A-1',
+    status_stok: 'Kritis',
+    updated_at: '2026-11-22',
+    harga_updated_at: '2026-11-22 09:15:40',
+    harga_updated_by: 'Admin C'
+  },
+  {
+    kode_barang: 'PLCSI-0002',
+    kode_induk: 'PLCSI',
+    kode_proyek: 'HPP-ASA-001',
+    nama_proyek: 'Ambulance VIP Deluxe',
+    nama_barang: 'Plat Chassis Stainless Inner',
+    kategori: 'Plat Karoseri',
+    spesifikasi: '1.2 x 2.4 m tebal 1.2 mm (Dinding Dalam)',
+    satuan: 'Lembar',
+    stok_masuk: 18,
+    terpakai: 6,
+    sisa_barang: 12,
+    harga_satuan: 1565000,
+    lokasi_gudang: 'Rak Plat A-1',
+    status_stok: 'Menipis',
+    updated_at: '2026-11-24',
+    harga_updated_at: '2026-11-24 14:02:11',
+    harga_updated_by: 'Admin C'
+  },
+  {
+    kode_barang: 'BSHLW-0001',
+    kode_induk: 'BSHLW',
+    kode_proyek: 'HPP-UNIT-001',
+    nama_proyek: 'Ambulance Standar',
+    nama_barang: 'Besi Hollow Galvanis Rangka Plafon',
+    kategori: 'Besi Rangka',
+    spesifikasi: '40 x 40 x 1.8 mm (Panjang 6 m)',
+    satuan: 'Batang',
+    stok_masuk: 40,
+    terpakai: 18,
+    sisa_barang: 22,
+    harga_satuan: 145000,
+    lokasi_gudang: 'Rak Besi Rangka 1',
+    status_stok: 'Aman',
+    updated_at: '2026-11-21'
+  },
+  {
+    kode_barang: 'BSHLW-0002',
+    kode_induk: 'BSHLW',
+    kode_proyek: 'HPP-UNIT-003',
+    nama_proyek: 'Mobil Box Aluminium Standar',
+    nama_barang: 'Besi Hollow Galvanis Rangka Plafon',
+    kategori: 'Besi Rangka',
+    spesifikasi: '40 x 40 x 1.8 mm (Panjang 6 m)',
+    satuan: 'Batang',
+    stok_masuk: 30,
+    terpakai: 26,
+    sisa_barang: 4,
+    harga_satuan: 152000,
+    lokasi_gudang: 'Rak Besi Rangka 2',
+    status_stok: 'Kritis',
+    updated_at: '2026-11-25',
+    harga_updated_at: '2026-11-25 10:48:05',
+    harga_updated_by: 'Admin D'
+  },
+  {
+    kode_barang: 'VNYL-0001',
+    kode_induk: 'VNYL',
+    kode_proyek: 'HPP-ASA-001',
+    nama_proyek: 'Ambulance VIP Deluxe',
+    nama_barang: 'Vinyl Lantai Hospital Grade Premium',
+    kategori: 'Interior & Lantai',
+    spesifikasi: 'Anti Bakteri + Anti Slip (Roll 2 m)',
+    satuan: 'm2',
+    stok_masuk: 45,
+    terpakai: 20,
+    sisa_barang: 25,
+    harga_satuan: 215000,
+    lokasi_gudang: 'Gudang Bahan Interior',
+    status_stok: 'Aman',
+    updated_at: '2026-11-23'
   }
 ];
 

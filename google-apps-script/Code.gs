@@ -2,9 +2,9 @@
  * GOOGLE APPS SCRIPT - BACKEND API UNTUK DASHBOARD BENGKEL & KAROSERI
  * PT RADINA ADI NILARAYA (Industry Karoseri)
  * 
- * 8 Sheets Terpadu:
- * 1. Stok_Barang (Material Plat, Besi, Interior & Alat Medis Ambulance)
- * 2. Mutasi_Stok (Riwayat Masuk & Pemakaian Material Produksi)
+ * 10 Sheets Terpadu:
+ * 1. Stok_Barang (Material per Project: kode_barang unik per project + kode_induk + harga per project)
+ * 2. Mutasi_Stok (Riwayat Masuk & Pemakaian Material Produksi, lengkap dengan project asal)
  * 3. General_Ledger (Buku Kas & Bank BCA 8820917881)
  * 4. HPP_Produksi (Kalkulasi HPP Karoseri Plat, Besi, Medis, Upah & Overhead)
  * 5. Quotations (Surat Penawaran Harga - SPH Karoseri)
@@ -12,6 +12,68 @@
  * 7. Anggaran_Realisasi (RAP vs Realisasi Pengendalian Biaya)
  * 8. Admins (2 User Owner + 3 User Staff)
  */
+
+// ==========================================
+// DEFINISI HEADER KOLOM (acuan tunggal)
+// Material dicatat PER PROJECT: kode_barang unik per project
+// (contoh PLCSI-0001 / PLCSI-0002), kode_induk menandai material yang sama.
+// ==========================================
+var STOK_HEADERS = [
+  'kode_barang', 'kode_induk', 'kode_proyek', 'nama_proyek',
+  'nama_barang', 'kategori', 'spesifikasi', 'satuan',
+  'stok_masuk', 'terpakai', 'sisa_barang', 'harga_satuan',
+  'lokasi_gudang', 'status_stok', 'updated_at',
+  'harga_updated_at', 'harga_updated_by', 'sumber'
+];
+
+var MUTASI_HEADERS = [
+  'id', 'tanggal', 'kode_barang', 'nama_barang',
+  'kode_proyek', 'nama_proyek',
+  'jenis_mutasi', 'jumlah', 'keterangan', 'pj_admin'
+];
+
+/**
+ * Menambahkan kolom yang belum ada TANPA menghapus data yang sudah masuk.
+ * Dipakai lewat ?action=migrate supaya spreadsheet lama tetap aman.
+ */
+function addMissingColumns(ss, sheetName, requiredHeaders) {
+  const sheet = ss.getSheetByName(sheetName);
+  if (!sheet) return { sheet: sheetName, status: 'Sheet belum ada, jalankan initSheets' };
+
+  const lastCol = sheet.getLastColumn();
+  const existing = lastCol > 0
+    ? sheet.getRange(1, 1, 1, lastCol).getValues()[0].map(function (h) { return String(h).trim(); })
+    : [];
+
+  const missing = requiredHeaders.filter(function (h) { return existing.indexOf(h) === -1; });
+  if (missing.length === 0) {
+    return { sheet: sheetName, status: 'Sudah lengkap', added: [] };
+  }
+
+  sheet.getRange(1, lastCol + 1, 1, missing.length).setValues([missing]);
+  const newRange = sheet.getRange(1, lastCol + 1, 1, missing.length);
+  newRange.setFontWeight('bold');
+  newRange.setBackground('#0f172a');
+  newRange.setFontColor('#ffffff');
+  newRange.setHorizontalAlignment('center');
+
+  for (let c = lastCol + 1; c <= lastCol + missing.length; c++) {
+    sheet.autoResizeColumn(c);
+  }
+
+  return { sheet: sheetName, status: 'Kolom ditambahkan', added: missing };
+}
+
+/**
+ * Migrasi aman: hanya menambah kolom baru, data lama tidak disentuh.
+ */
+function migrateSheets() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  return [
+    addMissingColumns(ss, 'Stok_Barang', STOK_HEADERS),
+    addMissingColumns(ss, 'Mutasi_Stok', MUTASI_HEADERS)
+  ];
+}
 
 // Helper: Response JSON dengan header CORS
 function createJsonResponse(data) {
@@ -29,6 +91,12 @@ function doGet(e) {
     if (action === 'init') {
       const initResult = initSheets();
       return createJsonResponse({ status: 'success', message: 'Inisialisasi berhasil!', data: initResult });
+    }
+
+    // Migrasi aman: menambah kolom baru tanpa menghapus data lama
+    if (action === 'migrate') {
+      const migrateResult = migrateSheets();
+      return createJsonResponse({ status: 'success', message: 'Migrasi kolom selesai!', data: migrateResult });
     }
 
     if (action === 'ping') {
@@ -92,12 +160,66 @@ function doPost(e) {
 }
 
 // Pusat Pemrosesan Simpan Data
+/**
+ * Menghapus baris pada sebuah sheet berdasarkan nilai kolom kunci.
+ * Dihapus dari bawah ke atas supaya nomor baris tidak bergeser.
+ */
+function hapusBaris(ss, sheetName, keyField, nilaiList) {
+  const sheet = ss.getSheetByName(sheetName);
+  if (!sheet) {
+    return createJsonResponse({ status: 'error', message: 'Sheet tidak ditemukan: ' + sheetName });
+  }
+
+  const lastRow = sheet.getLastRow();
+  const lastCol = sheet.getLastColumn();
+  if (lastRow < 2 || lastCol < 1) {
+    return createJsonResponse({ status: 'success', message: 'Tidak ada baris data', deleted: 0 });
+  }
+
+  const headers = sheet.getRange(1, 1, 1, lastCol).getValues()[0];
+  let colIdx = -1;
+  for (let i = 0; i < headers.length; i++) {
+    if (String(headers[i]).trim() === keyField) { colIdx = i; break; }
+  }
+  if (colIdx === -1) {
+    return createJsonResponse({ status: 'error', message: 'Kolom tidak ditemukan: ' + keyField });
+  }
+
+  const target = {};
+  (nilaiList || []).forEach(function (v) { target[String(v).trim()] = true; });
+
+  const values = sheet.getRange(2, colIdx + 1, lastRow - 1, 1).getValues();
+  let deleted = 0;
+  for (let i = values.length - 1; i >= 0; i--) {
+    if (target[String(values[i][0]).trim()]) {
+      sheet.deleteRow(i + 2);
+      deleted++;
+    }
+  }
+
+  return createJsonResponse({
+    status: 'success',
+    message: 'Baris dihapus dari ' + sheetName + ': ' + deleted,
+    deleted: deleted
+  });
+}
+
 function handlePostPayload(ss, payload) {
   const type = payload.type;
   const data = payload.data;
 
   if (!type || !data) {
     return createJsonResponse({ status: 'error', message: 'Tipe dan data harus diisi' });
+  }
+
+  // Permintaan hapus baris (dipakai saat material atau project dihapus di dashboard)
+  if (type === 'deleteStok') {
+    const kodeList = Array.isArray(data.kode_barang) ? data.kode_barang : [data.kode_barang];
+    return hapusBaris(ss, 'Stok_Barang', 'kode_barang', kodeList);
+  }
+  if (type === 'deleteHpp') {
+    const idList = Array.isArray(data.id_proyek) ? data.id_proyek : [data.id_proyek];
+    return hapusBaris(ss, 'HPP_Produksi', 'id_proyek', idList);
   }
 
   let sheetName = '';
@@ -269,30 +391,28 @@ function initSheets() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
 
   // 1. STOK BARANG KAROSERI
-  setupSheet(ss, 'Stok_Barang', [
-    'kode_barang', 'nama_barang', 'kategori', 'spesifikasi', 'satuan',
-    'stok_masuk', 'terpakai', 'sisa_barang', 'harga_satuan', 'lokasi_gudang', 'status_stok', 'updated_at'
-  ], [
-    ['PLT-001', 'Plat Stainless Steel 304', 'Plat Karoseri', '1.2 x 2.4 m x 1.5 mm (Anti Karat)', 'Lembar', 25, 8, 17, 1850000, 'Gudang Plat A', 'Aman', new Date().toISOString()],
-    ['PLT-002', 'Plat Bordes Aluminium', 'Plat Karoseri', '1.2 x 2.4 m x 3.0 mm (Lantai Pijakan)', 'Lembar', 20, 14, 6, 1250000, 'Gudang Plat B', 'Menipis', new Date().toISOString()],
-    ['PLT-003', 'Plat Hitam SPHC Karoseri', 'Plat Karoseri', '1.2 x 2.4 m x 2.0 mm (Dinding/Lantai)', 'Lembar', 40, 15, 25, 650000, 'Gudang Plat A', 'Aman', new Date().toISOString()],
-    ['BSI-001', 'Besi Hollow Galvanis 40x40', 'Besi Rangka', '40 x 40 x 1.8 mm (Panjang 6m)', 'Batang', 100, 35, 65, 145000, 'Rak Besi Rangka 1', 'Aman', new Date().toISOString()],
-    ['BSI-002', 'Besi Hollow Galvanis 40x80', 'Besi Rangka', '40 x 80 x 2.0 mm (Panjang 6m)', 'Batang', 60, 42, 18, 275000, 'Rak Besi Rangka 2', 'Aman', new Date().toISOString()],
-    ['INT-001', 'Polywood Karoseri 15mm', 'Interior & Lantai', 'Ketebalan 15mm dilapisi pelindung', 'Lembar', 30, 12, 18, 320000, 'Rak Kayu & Interior', 'Aman', new Date().toISOString()],
-    ['INT-002', 'Vinyl Lantai Hospital Grade', 'Interior & Lantai', 'Anti Bakteri, Anti Slip & Tahan Kimia', 'm2', 80, 25, 55, 180000, 'Gudang Bahan Interior', 'Aman', new Date().toISOString()],
-    ['MED-001', 'Rotary Lightbar Strobo LED', 'Alat Ambulance', 'LED Merah-Biru + Sirine Multisuara & Mic', 'Set', 10, 3, 7, 6500000, 'Gudang Alat Medis', 'Aman', new Date().toISOString()],
-    ['MED-002', 'Roll-in Patient Stretcher SS', 'Alat Ambulance', 'Otomatis Masuk Ambulan + Matras & Sabuk', 'Unit', 8, 2, 6, 14500000, 'Gudang Alat Medis', 'Aman', new Date().toISOString()],
-    ['MED-003', 'Tabung Oksigen Medis 1m3', 'Alat Ambulance', 'Tabung Baja + Regulator Flowmeter & Nasal', 'Set', 15, 4, 11, 1650000, 'Gudang Alat Medis', 'Aman', new Date().toISOString()]
+  setupSheet(ss, 'Stok_Barang', STOK_HEADERS, [
+    ['PLT-001', 'PLT-001', '', '', 'Plat Stainless Steel 304', 'Plat Karoseri', '1.2 x 2.4 m x 1.5 mm (Anti Karat)', 'Lembar', 25, 8, 17, 1850000, 'Gudang Plat A', 'Aman', new Date().toISOString(), '', '', 'manual'],
+    ['PLT-002', 'PLT-002', '', '', 'Plat Bordes Aluminium', 'Plat Karoseri', '1.2 x 2.4 m x 3.0 mm (Lantai Pijakan)', 'Lembar', 20, 14, 6, 1250000, 'Gudang Plat B', 'Menipis', new Date().toISOString(), '', '', 'manual'],
+    ['PLT-003', 'PLT-003', '', '', 'Plat Hitam SPHC Karoseri', 'Plat Karoseri', '1.2 x 2.4 m x 2.0 mm (Dinding/Lantai)', 'Lembar', 40, 15, 25, 650000, 'Gudang Plat A', 'Aman', new Date().toISOString(), '', '', 'manual'],
+    ['BSI-001', 'BSI-001', '', '', 'Besi Hollow Galvanis 40x40', 'Besi Rangka', '40 x 40 x 1.8 mm (Panjang 6m)', 'Batang', 100, 35, 65, 145000, 'Rak Besi Rangka 1', 'Aman', new Date().toISOString(), '', '', 'manual'],
+    ['BSI-002', 'BSI-002', '', '', 'Besi Hollow Galvanis 40x80', 'Besi Rangka', '40 x 80 x 2.0 mm (Panjang 6m)', 'Batang', 60, 42, 18, 275000, 'Rak Besi Rangka 2', 'Aman', new Date().toISOString(), '', '', 'manual'],
+    ['INT-001', 'INT-001', '', '', 'Polywood Karoseri 15mm', 'Interior & Lantai', 'Ketebalan 15mm dilapisi pelindung', 'Lembar', 30, 12, 18, 320000, 'Rak Kayu & Interior', 'Aman', new Date().toISOString(), '', '', 'manual'],
+    ['INT-002', 'INT-002', '', '', 'Vinyl Lantai Hospital Grade', 'Interior & Lantai', 'Anti Bakteri, Anti Slip & Tahan Kimia', 'm2', 80, 25, 55, 180000, 'Gudang Bahan Interior', 'Aman', new Date().toISOString(), '', '', 'manual'],
+    ['MED-001', 'MED-001', '', '', 'Rotary Lightbar Strobo LED', 'Alat Ambulance', 'LED Merah-Biru + Sirine Multisuara & Mic', 'Set', 10, 3, 7, 6500000, 'Gudang Alat Medis', 'Aman', new Date().toISOString(), '', '', 'manual'],
+    ['MED-002', 'MED-002', '', '', 'Roll-in Patient Stretcher SS', 'Alat Ambulance', 'Otomatis Masuk Ambulan + Matras & Sabuk', 'Unit', 8, 2, 6, 14500000, 'Gudang Alat Medis', 'Aman', new Date().toISOString(), '', '', 'manual'],
+    ['MED-003', 'MED-003', '', '', 'Tabung Oksigen Medis 1m3', 'Alat Ambulance', 'Tabung Baja + Regulator Flowmeter & Nasal', 'Set', 15, 4, 11, 1650000, 'Gudang Alat Medis', 'Aman', new Date().toISOString(), '', '', 'manual'],
+    // Contoh material yang terikat project: kode induk sama, nomor urut beda
+    ['PLCSI-0001', 'PLCSI', 'HPP-UNIT-001', 'Ambulance Standar', 'Plat Chassis Stainless Inner', 'Plat Karoseri', '1.2 x 2.4 m x 1.2 mm (Dinding Dalam)', 'Lembar', 12, 7, 5, 1420000, 'Rak Plat A-1', 'Kritis', new Date().toISOString(), '2026-11-22 09:15:40', 'Admin C', 'manual'],
+    ['PLCSI-0002', 'PLCSI', 'HPP-ASA-001', 'Ambulance VIP Deluxe', 'Plat Chassis Stainless Inner', 'Plat Karoseri', '1.2 x 2.4 m x 1.2 mm (Dinding Dalam)', 'Lembar', 18, 6, 12, 1565000, 'Rak Plat A-1', 'Menipis', new Date().toISOString(), '2026-11-24 14:02:11', 'Admin C', 'manual']
   ]);
 
   // 2. MUTASI STOK
-  setupSheet(ss, 'Mutasi_Stok', [
-    'id', 'tanggal', 'kode_barang', 'nama_barang', 'jenis_mutasi', 'jumlah', 'keterangan', 'pj_admin'
-  ], [
-    ['MUT-001', '2026-11-01', 'PLT-001', 'Plat Stainless Steel 304', 'Masuk', 25, 'Pengadaan Plat SS Supplier PT Metal', 'Admin C'],
-    ['MUT-002', '2026-11-05', 'PLT-001', 'Plat Stainless Steel 304', 'Terpakai', 4, 'Produksi Ambulance Wuling EV (Pak Gerry)', 'Admin D'],
-    ['MUT-003', '2026-11-06', 'BSI-001', 'Besi Hollow Galvanis 40x40', 'Terpakai', 12, 'Rangka Plafon & Partisi Ambulance', 'Admin D'],
-    ['MUT-004', '2026-11-10', 'MED-001', 'Rotary Lightbar Strobo LED', 'Terpakai', 1, 'Pemasangan Strobo Ambulance Wuling EV', 'Admin D']
+  setupSheet(ss, 'Mutasi_Stok', MUTASI_HEADERS, [
+    ['MUT-001', '2026-11-01', 'PLT-001', 'Plat Stainless Steel 304', '', '', 'Masuk', 25, 'Pengadaan Plat SS Supplier PT Metal', 'Admin C'],
+    ['MUT-002', '2026-11-05', 'PLT-001', 'Plat Stainless Steel 304', '', '', 'Terpakai', 4, 'Produksi Ambulance Wuling EV (Pak Gerry)', 'Admin D'],
+    ['MUT-003', '2026-11-06', 'BSI-001', 'Besi Hollow Galvanis 40x40', '', '', 'Terpakai', 12, 'Rangka Plafon & Partisi Ambulance', 'Admin D'],
+    ['MUT-004', '2026-11-10', 'PLCSI-0001', 'Plat Chassis Stainless Inner', 'HPP-UNIT-001', 'Ambulance Standar', 'Terpakai', 3, 'Pemasangan dinding dalam Ambulance Standar', 'Admin D']
   ]);
 
   // 3. GENERAL LEDGER (ACCURATE FORMAT - KAS & BANK BCA 8820917881)

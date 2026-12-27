@@ -4,7 +4,7 @@
  */
 export const APP_CONFIG = {
   // Ganti string kosong ini dengan URL Apps Script Anda jika ingin di-hardcode:
-  APPS_SCRIPT_URL:'https://script.google.com/macros/s/AKfycbzpMbFWEl_eto0uI0AnWIlEtHGx5KZqasPHjSFeOqAq5o2ycEHLw2vzm6XYcjT581pEgA/exec',
+  APPS_SCRIPT_URL:'https://script.google.com/macros/s/AKfycbyjXvgTF28Zp8K0mgBKWMqGZKO7D_d9xVs-5DOdOW3XiSrgzAOM9C7rAud9wrnT_U6YCw/exec',
 
   // Identitas Resmi Perusahaan
   COMPANY_NAME: 'PT. Asa Karoseri',

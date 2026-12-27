@@ -6,6 +6,7 @@ import type {
   AccountCode,
   LedgerItem,
   HPPItem,
+  HPPMaterialRow,
   QuotationItem,
   InvoiceItem,
   MonthlyBudgetItem,
@@ -37,7 +38,13 @@ import {
   testGASConnection
 } from '../services/api';
 import { APP_CONFIG } from '../config';
-import { getCurrentTimeWithSeconds, getCurrentDateTimeWithSeconds } from '../services/utils';
+import {
+  getCurrentTimeWithSeconds,
+  getCurrentDateTimeWithSeconds,
+  formatRupiah,
+  singkatNamaMaterial,
+  generateProjectMaterialCode
+} from '../services/utils';
 
 interface NotificationState {
   message: string;
@@ -89,10 +96,12 @@ interface AppContextType {
   
   // CRUD Handlers
   addOrUpdateStok: (item: StokItem) => Promise<void>;
+  updateHargaMaterial: (kode_barang: string, harga_baru: number) => Promise<void>;
   recordMutasi: (mutasi: Omit<MutasiStokItem, 'id'>) => Promise<void>;
   addLedgerEntry: (entry: Omit<LedgerItem, 'id_transaksi' | 'saldo'>) => Promise<void>;
   addOrUpdateHPP: (hpp: HPPItem) => Promise<void>;
-  deleteHPP: (id_proyek: string) => void;
+  deleteHPP: (id_proyek: string) => Promise<void>;
+  deleteStokItem: (kode_barang: string) => Promise<void>;
   saveQuotation: (quote: QuotationItem) => Promise<void>;
   saveInvoice: (inv: InvoiceItem) => Promise<void>;
   updateInvoiceStatus: (nomor_inv: string, status: 'Belum Bayar' | 'DP Diterima' | 'Lunas') => Promise<void>;
@@ -177,10 +186,25 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return initialAccountCodes;
   });
 
-  // Stok Barang
+  // Stok Barang (v4: material dipecah per project + jejak perubahan harga)
   const [stokList, setStokList] = useState<StokItem[]>(() => {
-    const saved = localStorage.getItem('asa_stok_v3');
-    return saved ? JSON.parse(saved) : initialStok;
+    try {
+      const savedV4 = localStorage.getItem('asa_stok_v4');
+      if (savedV4) return JSON.parse(savedV4);
+
+      const savedV3 = localStorage.getItem('asa_stok_v3');
+      if (savedV3) {
+        // Data lama belum punya relasi project: perlakukan sebagai Stok Umum
+        const prev = JSON.parse(savedV3) as StokItem[];
+        return prev.map((item) => ({
+          ...item,
+          kode_induk: item.kode_induk || item.kode_barang,
+          kode_proyek: item.kode_proyek || '',
+          nama_proyek: item.nama_proyek || ''
+        }));
+      }
+    } catch {}
+    return initialStok;
   });
 
   // Mutasi Stok
@@ -296,7 +320,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // Sync state ke LocalStorage
   useEffect(() => { localStorage.setItem('asa_admins_v4', JSON.stringify(admins)); }, [admins]);
   useEffect(() => { localStorage.setItem('asa_accounts_v4', JSON.stringify(accountCodeList)); }, [accountCodeList]);
-  useEffect(() => { localStorage.setItem('asa_stok_v3', JSON.stringify(stokList)); }, [stokList]);
+  useEffect(() => { localStorage.setItem('asa_stok_v4', JSON.stringify(stokList)); }, [stokList]);
   useEffect(() => { localStorage.setItem('asa_mutasi_v3', JSON.stringify(mutasiList)); }, [mutasiList]);
   useEffect(() => { localStorage.setItem('asa_ledger_v4', JSON.stringify(ledgerList)); }, [ledgerList]);
   useEffect(() => { localStorage.setItem('asa_hpp_v4', JSON.stringify(hppList)); }, [hppList]);
@@ -391,34 +415,98 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const addOrUpdateStok = async (item: StokItem) => {
-    await runWithSaving(`Menyimpan material "${item.nama_barang}"...`, async () => {
-      const exists = stokList.some((s) => s.kode_barang === item.kode_barang);
-      const updated = exists
-        ? stokList.map((s) => (s.kode_barang === item.kode_barang ? item : s))
-        : [...stokList, item];
-      setStokList(updated);
+    const stampedItem: StokItem = {
+      ...item,
+      kode_induk: item.kode_induk || item.kode_barang,
+      kode_proyek: item.kode_proyek || '',
+      nama_proyek: item.nama_proyek || ''
+    };
+
+    await runWithSaving(`Menyimpan material "${stampedItem.nama_barang}"...`, async () => {
+      setStokList((prev) => {
+        const exists = prev.some((s) => s.kode_barang === stampedItem.kode_barang);
+        return exists
+          ? prev.map((s) => (s.kode_barang === stampedItem.kode_barang ? stampedItem : s))
+          : [...prev, stampedItem];
+      });
 
       if (scriptUrl && isConnected) {
         try {
-          await saveToGAS(scriptUrl, 'stok', item);
+          await saveToGAS(scriptUrl, 'stok', stampedItem);
         } catch (err) {
           console.error(err);
           notify('Tersimpan di lokal, namun gagal sinkron ke Google Sheets.', 'error');
           return;
         }
       }
-      notify(`Data stok material ${item.nama_barang} berhasil disimpan!`, 'success');
+      const labelProyek = stampedItem.nama_proyek
+        ? ` (Project: ${stampedItem.nama_proyek})`
+        : ' (Stok Umum)';
+      notify(`Data stok material ${stampedItem.nama_barang}${labelProyek} berhasil disimpan!`, 'success');
+    });
+  };
+
+  /**
+   * Update harga satuan satu baris material.
+   * Harga disimpan PER BARIS PROJECT, jadi mengubah harga di satu project
+   * tidak mengubah harga material yang sama di project lain.
+   */
+  const updateHargaMaterial = async (kode_barang: string, harga_baru: number) => {
+    const target = stokList.find((s) => s.kode_barang === kode_barang);
+    if (!target) return;
+
+    const hargaLama = Number(target.harga_satuan) || 0;
+    const hargaFinal = Number(harga_baru) || 0;
+    if (hargaLama === hargaFinal) {
+      notify('Harga tidak berubah, tidak ada yang disimpan.', 'info');
+      return;
+    }
+
+    const updatedItem: StokItem = {
+      ...target,
+      harga_satuan: hargaFinal,
+      harga_updated_at: getCurrentDateTimeWithSeconds(),
+      harga_updated_by: currentAdmin.name,
+      updated_at: new Date().toISOString().split('T')[0]
+    };
+
+    await runWithSaving(`Memperbarui harga "${target.nama_barang}"...`, async () => {
+      setStokList((prev) =>
+        prev.map((s) => (s.kode_barang === kode_barang ? updatedItem : s))
+      );
+
+      if (scriptUrl && isConnected) {
+        try {
+          await saveToGAS(scriptUrl, 'stok', updatedItem);
+        } catch (err) {
+          console.error(err);
+          notify('Harga terupdate di lokal, namun gagal sinkron ke Google Sheets.', 'error');
+          return;
+        }
+      }
+      notify(
+        `Harga ${target.nama_barang} (${kode_barang}) diubah: ${formatRupiah(hargaLama)} -> ${formatRupiah(hargaFinal)}`,
+        'success'
+      );
     });
   };
 
   const recordMutasi = async (mutasiData: Omit<MutasiStokItem, 'id'>) => {
     await runWithSaving(`Mencatat mutasi ${mutasiData.jenis_mutasi} ${mutasiData.nama_barang}...`, async () => {
       const newId = `MUT-${String(mutasiList.length + 1).padStart(3, '0')}`;
-      const newMutasi: MutasiStokItem = { id: newId, ...mutasiData };
+
+      // Ambil identitas project dari baris stok yang dimutasi
+      const sourceStok = stokList.find((s) => s.kode_barang === mutasiData.kode_barang);
+      const newMutasi: MutasiStokItem = {
+        id: newId,
+        ...mutasiData,
+        kode_proyek: mutasiData.kode_proyek || sourceStok?.kode_proyek || '',
+        nama_proyek: mutasiData.nama_proyek || sourceStok?.nama_proyek || ''
+      };
       setMutasiList([newMutasi, ...mutasiList]);
 
       // Update stok
-      const stokItem = stokList.find((s) => s.kode_barang === mutasiData.kode_barang);
+      const stokItem = sourceStok;
       if (stokItem) {
         let masuk = Number(stokItem.stok_masuk);
         let terpakai = Number(stokItem.terpakai);
@@ -496,30 +584,286 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     });
   };
 
+  const hitungStatusStok = (sisa: number): StokItem['status_stok'] =>
+    sisa <= 5 ? 'Kritis' : sisa <= 15 ? 'Menipis' : 'Aman';
+
+  /**
+   * Kode dasar sebuah material, dipakai untuk menomori pemakaian per project.
+   * Material dengan nama sama selalu memakai dasar yang sama; kalau singkatannya
+   * bentrok dengan material lain, diberi akhiran angka.
+   */
+  const resolveKodeInduk = (nama: string, rows: StokItem[]): string => {
+    const namaKey = nama.trim().toLowerCase();
+
+    const namaSama = rows.find(
+      (s) =>
+        (s.nama_barang || '').trim().toLowerCase() === namaKey &&
+        s.kode_induk &&
+        s.kode_induk !== s.kode_barang
+    );
+    if (namaSama?.kode_induk) return namaSama.kode_induk;
+
+    const base = singkatNamaMaterial(nama);
+    let kandidat = base;
+    let n = 2;
+    while (
+      rows.some(
+        (s) =>
+          s.kode_induk === kandidat &&
+          (s.nama_barang || '').trim().toLowerCase() !== namaKey
+      )
+    ) {
+      kandidat = `${base}${n}`;
+      n += 1;
+    }
+    return kandidat;
+  };
+
+  /** Kode material baru yang belum dipakai baris stok manapun. */
+  const kodeMaterialBaru = (base: string, rows: StokItem[]): string => {
+    let kandidat = base;
+    let n = 2;
+    while (rows.some((s) => s.kode_barang === kandidat)) {
+      kandidat = `${base}${n}`;
+      n += 1;
+    }
+    return kandidat;
+  };
+
+  /** Menjumlahkan pemakaian tiap material pada satu daftar baris HPP. */
+  const hitungPemakaian = (rows: HPPMaterialRow[] | undefined) => {
+    const map = new Map<string, number>();
+    (rows || []).forEach((r) => {
+      const kode = (r.kode_barang || '').trim();
+      if (!kode) return;
+      map.set(kode, (map.get(kode) || 0) + (Number(r.jumlah) || 0));
+    });
+    return map;
+  };
+
+  /**
+   * Menghubungkan tiap material HPP ke material di menu Stok, lalu memperbarui
+   * angka pemakaiannya. HPP TIDAK pernah menggandakan material: ia memakai yang
+   * sudah ada, sehingga menyimpan HPP mengurangi sisa stok material tersebut.
+   * Selisih dihitung terhadap versi HPP sebelumnya, jadi menyimpan berulang kali
+   * tidak menggandakan pengurangan.
+   */
+  const terapkanPemakaianHPP = (
+    hpp: HPPItem,
+    prevStok: StokItem[],
+    prevHppList: HPPItem[]
+  ): { hppFinal: HPPItem; stokFinal: StokItem[] } => {
+    const working = [...prevStok];
+    const today = new Date().toISOString().split('T')[0];
+
+    const alokasiTerpakai: string[] = [];
+    prevHppList.forEach((h) => {
+      (h.material_rows || []).forEach((r) => {
+        if (r.kode_alokasi) alokasiTerpakai.push(r.kode_alokasi);
+      });
+    });
+
+    const barisBaru: HPPMaterialRow[] = (hpp.material_rows || []).map((row) => {
+      const nama = (row.nama_material || '').trim();
+      if (!nama) return row;
+      const namaKey = nama.toLowerCase();
+
+      let idx = row.kode_barang
+        ? working.findIndex((s) => s.kode_barang === row.kode_barang)
+        : -1;
+      if (idx < 0) {
+        idx = working.findIndex(
+          (s) => (s.nama_barang || '').trim().toLowerCase() === namaKey
+        );
+      }
+
+      // Material belum terdaftar di menu Stok: daftarkan dengan stok masuk 0
+      // supaya terlihat jelas bahwa barangnya belum pernah dibeli.
+      if (idx < 0) {
+        const induk = resolveKodeInduk(nama, working);
+        working.push({
+          kode_barang: kodeMaterialBaru(induk, working),
+          kode_induk: induk,
+          nama_barang: nama,
+          kategori: row.kategori || 'Komponen',
+          spesifikasi: row.ukuran_spesifikasi || '',
+          satuan: row.satuan || 'Unit',
+          stok_masuk: 0,
+          terpakai: 0,
+          sisa_barang: 0,
+          harga_satuan: Number(row.harga_satuan) || 0,
+          lokasi_gudang: 'Gudang Karoseri',
+          status_stok: 'Kritis',
+          updated_at: today,
+          sumber: 'hpp'
+        });
+        idx = working.length - 1;
+      }
+
+      // Material lama memakai kode_barang sebagai kode induk; perbaiki agar
+      // kode pemakaiannya terbaca, misal PLASS3-0001 dan bukan PLT-001-0001.
+      const master = working[idx];
+      if (!master.kode_induk || master.kode_induk === master.kode_barang) {
+        working[idx] = { ...master, kode_induk: resolveKodeInduk(nama, working) };
+      }
+
+      const base = working[idx].kode_induk || working[idx].kode_barang;
+      const kodeAlokasi =
+        row.kode_alokasi || generateProjectMaterialCode(base, alokasiTerpakai);
+      if (!row.kode_alokasi) alokasiTerpakai.push(kodeAlokasi);
+
+      return { ...row, kode_barang: working[idx].kode_barang, kode_alokasi: kodeAlokasi };
+    });
+
+    const sebelum = hitungPemakaian(
+      prevHppList.find((h) => h.id_proyek === hpp.id_proyek)?.material_rows
+    );
+    const sesudah = hitungPemakaian(barisBaru);
+
+    const semuaKode = Array.from(
+      new Set([...Array.from(sebelum.keys()), ...Array.from(sesudah.keys())])
+    );
+
+    semuaKode.forEach((kode) => {
+      const delta = (sesudah.get(kode) || 0) - (sebelum.get(kode) || 0);
+      if (delta === 0) return;
+      const i = working.findIndex((s) => s.kode_barang === kode);
+      if (i < 0) return;
+      const prev = working[i];
+      const terpakai = Math.max(0, (Number(prev.terpakai) || 0) + delta);
+      const sisa = (Number(prev.stok_masuk) || 0) - terpakai;
+      working[i] = {
+        ...prev,
+        terpakai,
+        sisa_barang: sisa,
+        status_stok: hitungStatusStok(sisa),
+        updated_at: today
+      };
+    });
+
+    return { hppFinal: { ...hpp, material_rows: barisBaru }, stokFinal: working };
+  };
+
   const addOrUpdateHPP = async (hpp: HPPItem) => {
     await runWithSaving(`Menyimpan HPP Unit "${hpp.nama_proyek}"...`, async () => {
-      const exists = hppList.some((h) => h.id_proyek === hpp.id_proyek);
-      const updated = exists
-        ? hppList.map((h) => (h.id_proyek === hpp.id_proyek ? hpp : h))
-        : [...hppList, hpp];
-      setHppList(updated);
+      const { hppFinal, stokFinal } = terapkanPemakaianHPP(hpp, stokList, hppList);
+      const stokBerubah = stokFinal.filter((row) => !stokList.includes(row));
+
+      setHppList((prev) => {
+        const exists = prev.some((h) => h.id_proyek === hppFinal.id_proyek);
+        return exists
+          ? prev.map((h) => (h.id_proyek === hppFinal.id_proyek ? hppFinal : h))
+          : [...prev, hppFinal];
+      });
+      if (stokBerubah.length > 0) setStokList(stokFinal);
 
       if (scriptUrl && isConnected) {
         try {
-          await saveToGAS(scriptUrl, 'hppProduksi', hpp);
+          await saveToGAS(scriptUrl, 'hppProduksi', hppFinal);
+          for (const row of stokBerubah) {
+            await saveToGAS(scriptUrl, 'stok', row);
+          }
         } catch (err) {
           console.error(err);
           notify('HPP tersimpan di lokal, namun gagal sinkron ke Google Sheets.', 'error');
           return;
         }
       }
-      notify(`HPP Unit "${hpp.nama_proyek}" berhasil disimpan!`, 'success');
+
+      notify(
+        stokBerubah.length > 0
+          ? `HPP Unit "${hppFinal.nama_proyek}" disimpan. Sisa stok ${stokBerubah.length} material diperbarui.`
+          : `HPP Unit "${hppFinal.nama_proyek}" berhasil disimpan!`,
+        'success'
+      );
     });
   };
 
-  const deleteHPP = (id_proyek: string) => {
-    setHppList(hppList.filter((h) => h.id_proyek !== id_proyek));
-    notify(`Data HPP unit ${id_proyek} dihapus dari daftar.`, 'info');
+  /**
+   * Menghapus HPP. Material TIDAK ikut dihapus dari menu Stok, hanya jumlah
+   * pemakaiannya yang dikembalikan sesuai yang tercatat di HPP tersebut.
+   */
+  const deleteHPP = async (id_proyek: string) => {
+    const target = hppList.find((h) => h.id_proyek === id_proyek);
+    if (!target) return;
+
+    const today = new Date().toISOString().split('T')[0];
+    const kembali = hitungPemakaian(target.material_rows);
+
+    const stokFinal = stokList.map((st) => {
+      const jumlah = kembali.get(st.kode_barang);
+      if (!jumlah) return st;
+      const terpakai = Math.max(0, (Number(st.terpakai) || 0) - jumlah);
+      const sisa = (Number(st.stok_masuk) || 0) - terpakai;
+      return {
+        ...st,
+        terpakai,
+        sisa_barang: sisa,
+        status_stok: hitungStatusStok(sisa),
+        updated_at: today
+      };
+    });
+
+    const stokBerubah = stokFinal.filter((row) => !stokList.includes(row));
+
+    await runWithSaving(`Menghapus HPP Unit ${id_proyek}...`, async () => {
+      setHppList((prev) => prev.filter((h) => h.id_proyek !== id_proyek));
+      if (stokBerubah.length > 0) setStokList(stokFinal);
+
+      if (scriptUrl && isConnected) {
+        try {
+          await saveToGAS(scriptUrl, 'deleteHpp', { id_proyek });
+          for (const row of stokBerubah) {
+            await saveToGAS(scriptUrl, 'stok', row);
+          }
+        } catch (err) {
+          console.error(err);
+          notify('Terhapus di lokal, namun gagal sinkron ke Google Sheets.', 'error');
+          return;
+        }
+      }
+
+      notify(
+        stokBerubah.length > 0
+          ? `HPP Unit "${target.nama_proyek}" dihapus. Stok ${stokBerubah.length} material dikembalikan.`
+          : `HPP Unit "${target.nama_proyek}" dihapus dari daftar.`,
+        'info'
+      );
+    });
+  };
+
+  /** Menghapus satu material dari menu Stok. */
+  const deleteStokItem = async (kode_barang: string) => {
+    const target = stokList.find((s) => s.kode_barang === kode_barang);
+    if (!target) return;
+
+    const dipakai = hppList.filter((h) =>
+      (h.material_rows || []).some((r) => r.kode_barang === kode_barang)
+    );
+    if (dipakai.length > 0) {
+      notify(
+        `Material "${target.nama_barang}" masih dipakai di project: ${dipakai
+          .map((h) => h.nama_proyek)
+          .join(', ')}. Hapus dulu dari HPP-nya.`,
+        'error'
+      );
+      return;
+    }
+
+    await runWithSaving(`Menghapus material "${target.nama_barang}"...`, async () => {
+      setStokList((prev) => prev.filter((s) => s.kode_barang !== kode_barang));
+
+      if (scriptUrl && isConnected) {
+        try {
+          await saveToGAS(scriptUrl, 'deleteStok', { kode_barang: [kode_barang] });
+        } catch (err) {
+          console.error(err);
+          notify('Terhapus di lokal, namun gagal sinkron ke Google Sheets.', 'error');
+          return;
+        }
+      }
+      notify(`Material "${target.nama_barang}" (${kode_barang}) dihapus.`, 'info');
+    });
   };
 
   const saveQuotation = async (quote: QuotationItem) => {
@@ -853,10 +1197,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         notify,
         refreshFromGAS,
         addOrUpdateStok,
+        updateHargaMaterial,
         recordMutasi,
         addLedgerEntry,
         addOrUpdateHPP,
         deleteHPP,
+        deleteStokItem,
         saveQuotation,
         saveInvoice,
         updateInvoiceStatus,

@@ -175,6 +175,7 @@ export const HPPProduksiPage: React.FC = () => {
     if (!stockItem) return;
     const newRow: HPPMaterialRow = {
       id: `mat-${Date.now()}`,
+      kode_barang: stockItem.kode_barang,
       kategori: stockItem.kategori.includes('Plat')
         ? 'Plat'
         : stockItem.kategori.includes('Besi')
@@ -834,7 +835,7 @@ export const HPPProduksiPage: React.FC = () => {
                         <option value="">-- Ambil dari Stok Gudang --</option>
                         {stokList.map((st) => (
                           <option key={st.kode_barang} value={st.kode_barang}>
-                            {st.nama_barang} ({formatRupiah(st.harga_satuan)})
+                            [{st.kode_barang}] {st.nama_barang} - sisa {st.sisa_barang} {st.satuan} ({formatRupiah(st.harga_satuan)})
                           </option>
                         ))}
                       </select>
