@@ -32,6 +32,51 @@ var MUTASI_HEADERS = [
   'jenis_mutasi', 'jumlah', 'keterangan', 'pj_admin'
 ];
 
+var VENDOR_HEADERS = [
+  'kode_vendor', 'nama_jasa', 'nama_vendor', 'kategori', 'rincian',
+  'harga', 'kontak', 'status', 'updated_at',
+  'harga_updated_at', 'harga_updated_by'
+];
+
+var LEDGER_HEADERS = [
+  'id_transaksi', 'tanggal', 'waktu', 'kode_akun', 'nama_akun', 'kategori',
+  'deskripsi', 'kas_masuk', 'kas_keluar', 'saldo', 'bukti_nota', 'pic_admin'
+];
+
+// material_rows & jasa_rows disimpan sebagai teks JSON pada satu sel
+var HPP_HEADERS = [
+  'id_proyek', 'nama_proyek', 'klien', 'tipe_unit', 'tanggal_mulai',
+  'material_rows', 'jasa_rows',
+  'material_plat_detail', 'material_besi_detail', 'material_interior_detail',
+  'biaya_material_total', 'biaya_jasa_total', 'biaya_tenaga_kerja',
+  'biaya_overhead', 'biaya_srut_perizinan',
+  'total_hpp', 'target_jual', 'margin_persen', 'status_produksi', 'pic_admin'
+];
+
+var QUOTATION_HEADERS = [
+  'nomor_quote', 'tanggal', 'jatuh_tempo', 'perihal', 'nama_klien', 'perusahaan',
+  'alamat_klien', 'telepon_email', 'items_json', 'subtotal', 'diskon', 'ppn',
+  'total', 'terbilang', 'catatan_syarat', 'keterangan', 'lampiran_spesifikasi',
+  'status', 'admin_pembuat', 'penandatangan', 'jabatan_penandatangan'
+];
+
+var INVOICE_HEADERS = [
+  'nomor_inv', 'tanggal', 'jatuh_tempo', 'nomor_quote_ref', 'klien', 'alamat',
+  'items_json', 'subtotal', 'pajak', 'total_tagihan', 'terbilang',
+  'status_bayar', 'metode_bayar', 'catatan_rekening', 'admin_pembuat'
+];
+
+var ANGGARAN_HEADERS = [
+  'id', 'tahun', 'bulan', 'nama_bulan', 'kategori',
+  'kode_anggaran', 'proyek_atau_pos', 'kategori_biaya',
+  'rencana_anggaran', 'realisasi_biaya', 'selisih', 'persentase_terpakai',
+  'status_evaluasi', 'keterangan'
+];
+
+var ADMIN_HEADERS = [
+  'id', 'name', 'email', 'role', 'roleTitle', 'status', 'phone', 'avatar', 'allowedTabs'
+];
+
 /**
  * Menambahkan kolom yang belum ada TANPA menghapus data yang sudah masuk.
  * Dipakai lewat ?action=migrate supaya spreadsheet lama tetap aman.
@@ -71,7 +116,14 @@ function migrateSheets() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   return [
     addMissingColumns(ss, 'Stok_Barang', STOK_HEADERS),
-    addMissingColumns(ss, 'Mutasi_Stok', MUTASI_HEADERS)
+    addMissingColumns(ss, 'Mutasi_Stok', MUTASI_HEADERS),
+    addMissingColumns(ss, 'Vendor', VENDOR_HEADERS),
+    addMissingColumns(ss, 'General_Ledger', LEDGER_HEADERS),
+    addMissingColumns(ss, 'HPP_Produksi', HPP_HEADERS),
+    addMissingColumns(ss, 'Quotations', QUOTATION_HEADERS),
+    addMissingColumns(ss, 'Invoices', INVOICE_HEADERS),
+    addMissingColumns(ss, 'Anggaran_Realisasi', ANGGARAN_HEADERS),
+    addMissingColumns(ss, 'Admins', ADMIN_HEADERS)
   ];
 }
 
@@ -110,6 +162,7 @@ function doGet(e) {
         data: {
           stok: getSheetData(ss, 'Stok_Barang'),
           mutasiStok: getSheetData(ss, 'Mutasi_Stok'),
+          vendor: getSheetData(ss, 'Vendor'),
           generalLedger: getSheetData(ss, 'General_Ledger'),
           hppProduksi: getSheetData(ss, 'HPP_Produksi'),
           quotations: getSheetData(ss, 'Quotations'),
@@ -217,6 +270,10 @@ function handlePostPayload(ss, payload) {
     const kodeList = Array.isArray(data.kode_barang) ? data.kode_barang : [data.kode_barang];
     return hapusBaris(ss, 'Stok_Barang', 'kode_barang', kodeList);
   }
+  if (type === 'deleteVendor') {
+    const kodeVendor = Array.isArray(data.kode_vendor) ? data.kode_vendor : [data.kode_vendor];
+    return hapusBaris(ss, 'Vendor', 'kode_vendor', kodeVendor);
+  }
   if (type === 'deleteHpp') {
     const idList = Array.isArray(data.id_proyek) ? data.id_proyek : [data.id_proyek];
     return hapusBaris(ss, 'HPP_Produksi', 'id_proyek', idList);
@@ -255,7 +312,7 @@ function handlePostPayload(ss, payload) {
       break;
     case 'anggaranRealisasi':
       sheetName = 'Anggaran_Realisasi';
-      keyField = 'kode_anggaran';
+      keyField = 'id';
       break;
     case 'payroll':
       sheetName = 'Payroll_Bulanan';
@@ -264,6 +321,10 @@ function handlePostPayload(ss, payload) {
     case 'payrollStaff':
       sheetName = 'Payroll_Staff';
       keyField = 'id';
+      break;
+    case 'vendor':
+      sheetName = 'Vendor';
+      keyField = 'kode_vendor';
       break;
     case 'admins':
       sheetName = 'Admins';
@@ -413,6 +474,13 @@ function initSheets() {
     ['MUT-002', '2026-11-05', 'PLT-001', 'Plat Stainless Steel 304', '', '', 'Terpakai', 4, 'Produksi Ambulance Wuling EV (Pak Gerry)', 'Admin D'],
     ['MUT-003', '2026-11-06', 'BSI-001', 'Besi Hollow Galvanis 40x40', '', '', 'Terpakai', 12, 'Rangka Plafon & Partisi Ambulance', 'Admin D'],
     ['MUT-004', '2026-11-10', 'PLCSI-0001', 'Plat Chassis Stainless Inner', 'HPP-UNIT-001', 'Ambulance Standar', 'Terpakai', 3, 'Pemasangan dinding dalam Ambulance Standar', 'Admin D']
+  ]);
+
+  // 2b. VENDOR JASA PIHAK KETIGA
+  setupSheet(ss, 'Vendor', VENDOR_HEADERS, [
+    ['VND-001', 'Jasa Pengecatan Oven & Finishing', 'CV Warna Prima Auto', 'Pengecatan', 'Cat dasar, cat warna, clear coat, dan poles akhir satu unit', 6500000, '0812-3344-5566', 'Aktif', new Date().toISOString(), '', ''],
+    ['VND-002', 'Jasa Instalasi Kelistrikan & Sirine', 'Bengkel Listrik Mandiri', 'Kelistrikan', 'Wiring bodi, lampu strobo, sirine, dan panel kontrol', 4500000, '0813-7788-9900', 'Aktif', new Date().toISOString(), '', ''],
+    ['VND-003', 'Pengurusan Dokumen SRUT', 'Biro Jasa Sertifikasi Nusantara', 'Legalitas', 'Sertifikat Registrasi Uji Tipe resmi Dishub / Kemenhub', 3500000, '0811-2233-4455', 'Aktif', new Date().toISOString(), '', '']
   ]);
 
   // 3. GENERAL LEDGER (ACCURATE FORMAT - KAS & BANK BCA 8820917881)
@@ -582,9 +650,14 @@ function initSheets() {
     'total_upah_tidak_tetap', 'total_gaji', 'status_bayar', 'tanggal_bayar'
   ], []);
 
+  // Lengkapi kolom yang belum tercakup oleh contoh baris di atas
+  // (material_rows, jasa_rows, kode_akun, terbilang, dan lain-lain)
+  const kolom = migrateSheets();
+
   return {
     success: true,
-    message: 'Semua 8 sheet dan data awal PT RADINA ADI NILARAYA berhasil dibuat!'
+    message: 'Semua 10 sheet dan data awal berhasil dibuat!',
+    kolom: kolom
   };
 }
 

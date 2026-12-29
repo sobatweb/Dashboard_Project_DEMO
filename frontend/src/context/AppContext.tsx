@@ -7,6 +7,8 @@ import type {
   LedgerItem,
   HPPItem,
   HPPMaterialRow,
+  HPPJasaRow,
+  VendorItem,
   QuotationItem,
   InvoiceItem,
   MonthlyBudgetItem,
@@ -20,6 +22,7 @@ import {
   initialAdmins,
   initialAccountCodes,
   initialStok,
+  initialVendors,
   initialMutasi,
   initialLedger,
   initialHPP,
@@ -43,7 +46,9 @@ import {
   getCurrentDateTimeWithSeconds,
   formatRupiah,
   singkatNamaMaterial,
-  generateProjectMaterialCode
+  buatPetaKodeInduk,
+  hitungKodePemakaian,
+  pilihMaterialUtama
 } from '../services/utils';
 
 interface NotificationState {
@@ -73,6 +78,7 @@ interface AppContextType {
 
   // Modul Data
   stokList: StokItem[];
+  vendorList: VendorItem[];
   mutasiList: MutasiStokItem[];
   ledgerList: LedgerItem[];
   hppList: HPPItem[];
@@ -102,6 +108,10 @@ interface AppContextType {
   addOrUpdateHPP: (hpp: HPPItem) => Promise<void>;
   deleteHPP: (id_proyek: string) => Promise<void>;
   deleteStokItem: (kode_barang: string) => Promise<void>;
+  gabungMaterialKembar: () => Promise<void>;
+  addOrUpdateVendor: (vendor: VendorItem) => Promise<void>;
+  updateHargaVendor: (kode_vendor: string, harga_baru: number) => Promise<void>;
+  deleteVendorItem: (kode_vendor: string) => Promise<void>;
   saveQuotation: (quote: QuotationItem) => Promise<void>;
   saveInvoice: (inv: InvoiceItem) => Promise<void>;
   updateInvoiceStatus: (nomor_inv: string, status: 'Belum Bayar' | 'DP Diterima' | 'Lunas') => Promise<void>;
@@ -205,6 +215,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
     } catch {}
     return initialStok;
+  });
+
+  // Vendor jasa pihak ketiga
+  const [vendorList, setVendorList] = useState<VendorItem[]>(() => {
+    try {
+      const saved = localStorage.getItem('asa_vendor_v1');
+      if (saved) return JSON.parse(saved);
+    } catch {}
+    return initialVendors;
   });
 
   // Mutasi Stok
@@ -321,6 +340,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   useEffect(() => { localStorage.setItem('asa_admins_v4', JSON.stringify(admins)); }, [admins]);
   useEffect(() => { localStorage.setItem('asa_accounts_v4', JSON.stringify(accountCodeList)); }, [accountCodeList]);
   useEffect(() => { localStorage.setItem('asa_stok_v4', JSON.stringify(stokList)); }, [stokList]);
+  useEffect(() => { localStorage.setItem('asa_vendor_v1', JSON.stringify(vendorList)); }, [vendorList]);
   useEffect(() => { localStorage.setItem('asa_mutasi_v3', JSON.stringify(mutasiList)); }, [mutasiList]);
   useEffect(() => { localStorage.setItem('asa_ledger_v4', JSON.stringify(ledgerList)); }, [ledgerList]);
   useEffect(() => { localStorage.setItem('asa_hpp_v4', JSON.stringify(hppList)); }, [hppList]);
@@ -369,6 +389,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const data = await fetchAllFromGAS(scriptUrl);
       if (data) {
         if (data.stok && data.stok.length) setStokList(data.stok);
+        if (data.vendor && data.vendor.length) setVendorList(data.vendor);
         if (data.mutasiStok && data.mutasiStok.length) setMutasiList(data.mutasiStok);
         if (data.generalLedger && data.generalLedger.length) setLedgerList(data.generalLedger);
         if (data.hppProduksi && data.hppProduksi.length) setHppList(data.hppProduksi);
@@ -587,38 +608,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const hitungStatusStok = (sisa: number): StokItem['status_stok'] =>
     sisa <= 5 ? 'Kritis' : sisa <= 15 ? 'Menipis' : 'Aman';
 
-  /**
-   * Kode dasar sebuah material, dipakai untuk menomori pemakaian per project.
-   * Material dengan nama sama selalu memakai dasar yang sama; kalau singkatannya
-   * bentrok dengan material lain, diberi akhiran angka.
-   */
-  const resolveKodeInduk = (nama: string, rows: StokItem[]): string => {
-    const namaKey = nama.trim().toLowerCase();
-
-    const namaSama = rows.find(
-      (s) =>
-        (s.nama_barang || '').trim().toLowerCase() === namaKey &&
-        s.kode_induk &&
-        s.kode_induk !== s.kode_barang
-    );
-    if (namaSama?.kode_induk) return namaSama.kode_induk;
-
-    const base = singkatNamaMaterial(nama);
-    let kandidat = base;
-    let n = 2;
-    while (
-      rows.some(
-        (s) =>
-          s.kode_induk === kandidat &&
-          (s.nama_barang || '').trim().toLowerCase() !== namaKey
-      )
-    ) {
-      kandidat = `${base}${n}`;
-      n += 1;
-    }
-    return kandidat;
-  };
-
   /** Kode material baru yang belum dipakai baris stok manapun. */
   const kodeMaterialBaru = (base: string, rows: StokItem[]): string => {
     let kandidat = base;
@@ -651,19 +640,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const terapkanPemakaianHPP = (
     hpp: HPPItem,
     prevStok: StokItem[],
-    prevHppList: HPPItem[]
-  ): { hppFinal: HPPItem; stokFinal: StokItem[] } => {
+    prevHppList: HPPItem[],
+    prevVendor: VendorItem[]
+  ): { hppFinal: HPPItem; stokFinal: StokItem[]; vendorFinal: VendorItem[] } => {
     const working = [...prevStok];
+    const vendorKerja = [...prevVendor];
     const today = new Date().toISOString().split('T')[0];
 
-    const alokasiTerpakai: string[] = [];
-    prevHppList.forEach((h) => {
-      (h.material_rows || []).forEach((r) => {
-        if (r.kode_alokasi) alokasiTerpakai.push(r.kode_alokasi);
-      });
-    });
-
-    const barisBaru: HPPMaterialRow[] = (hpp.material_rows || []).map((row) => {
+    const barisTerhubung: HPPMaterialRow[] = (hpp.material_rows || []).map((row) => {
       const nama = (row.nama_material || '').trim();
       if (!nama) return row;
       const namaKey = nama.toLowerCase();
@@ -680,10 +664,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       // Material belum terdaftar di menu Stok: daftarkan dengan stok masuk 0
       // supaya terlihat jelas bahwa barangnya belum pernah dibeli.
       if (idx < 0) {
-        const induk = resolveKodeInduk(nama, working);
         working.push({
-          kode_barang: kodeMaterialBaru(induk, working),
-          kode_induk: induk,
+          kode_barang: kodeMaterialBaru(singkatNamaMaterial(nama), working),
           nama_barang: nama,
           kategori: row.kategori || 'Komponen',
           spesifikasi: row.ukuran_spesifikasi || '',
@@ -700,19 +682,46 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         idx = working.length - 1;
       }
 
-      // Material lama memakai kode_barang sebagai kode induk; perbaiki agar
-      // kode pemakaiannya terbaca, misal PLASS3-0001 dan bukan PLT-001-0001.
-      const master = working[idx];
-      if (!master.kode_induk || master.kode_induk === master.kode_barang) {
-        working[idx] = { ...master, kode_induk: resolveKodeInduk(nama, working) };
+      return { ...row, kode_barang: working[idx].kode_barang };
+    });
+
+    // Kode induk dan nomor pemakaian SELALU dihitung ulang dari nama material,
+    // jadi perubahan aturan singkatan langsung berlaku tanpa migrasi data.
+    const petaInduk = buatPetaKodeInduk(working);
+
+    working.forEach((st, i) => {
+      const induk = petaInduk.get(st.kode_barang);
+      if (induk && st.kode_induk !== induk) {
+        working[i] = { ...st, kode_induk: induk };
       }
+    });
 
-      const base = working[idx].kode_induk || working[idx].kode_barang;
-      const kodeAlokasi =
-        row.kode_alokasi || generateProjectMaterialCode(base, alokasiTerpakai);
-      if (!row.kode_alokasi) alokasiTerpakai.push(kodeAlokasi);
+    const semuaHpp = [
+      ...prevHppList.filter((h) => h.id_proyek !== hpp.id_proyek),
+      { ...hpp, material_rows: barisTerhubung }
+    ];
 
-      return { ...row, kode_barang: working[idx].kode_barang, kode_alokasi: kodeAlokasi };
+    // Nomor pemakaian berjalan per keluarga material, mencakup semua ukuran
+    const pasangan: { kodeBarang: string; kodeProyek: string }[] = [];
+    semuaHpp.forEach((h) => {
+      const sudah = new Set<string>();
+      (h.material_rows || []).forEach((r) => {
+        const kb = (r.kode_barang || '').trim();
+        if (!kb || sudah.has(kb)) return;
+        sudah.add(kb);
+        pasangan.push({ kodeBarang: kb, kodeProyek: h.id_proyek });
+      });
+    });
+
+    const petaPemakaian = hitungKodePemakaian(pasangan, petaInduk);
+
+    const barisBaru: HPPMaterialRow[] = barisTerhubung.map((row) => {
+      const kodeBarang = (row.kode_barang || '').trim();
+      if (!kodeBarang) return row;
+      return {
+        ...row,
+        kode_alokasi: petaPemakaian.get(`${kodeBarang}|${hpp.id_proyek}`) || ''
+      };
     });
 
     const sebelum = hitungPemakaian(
@@ -741,13 +750,66 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       };
     });
 
-    return { hppFinal: { ...hpp, material_rows: barisBaru }, stokFinal: working };
+    // Jasa & upah pekerjaan ditautkan ke menu Vendor. Vendor tidak punya stok,
+    // jadi tidak ada angka yang berkurang; satu vendor boleh dipakai banyak project.
+    const jasaBaru: HPPJasaRow[] = (hpp.jasa_rows || []).map((row) => {
+      const namaJasa = (row.nama_jasa || '').trim();
+      if (!namaJasa) return row;
+      const kunci = namaJasa.toLowerCase();
+
+      let vIdx = row.kode_vendor
+        ? vendorKerja.findIndex((v) => v.kode_vendor === row.kode_vendor)
+        : -1;
+      if (vIdx < 0) {
+        vIdx = vendorKerja.findIndex(
+          (v) => (v.nama_jasa || '').trim().toLowerCase() === kunci
+        );
+      }
+
+      // Jasa yang belum terdaftar otomatis masuk ke menu Vendor
+      if (vIdx < 0) {
+        const nomor = vendorKerja.length + 1;
+        let kode = `VND-${String(nomor).padStart(3, '0')}`;
+        let n = nomor;
+        while (vendorKerja.some((v) => v.kode_vendor === kode)) {
+          n += 1;
+          kode = `VND-${String(n).padStart(3, '0')}`;
+        }
+
+        vendorKerja.push({
+          kode_vendor: kode,
+          nama_jasa: namaJasa,
+          nama_vendor: 'Belum diisi',
+          kategori: 'Jasa Pekerjaan',
+          rincian: row.rincian_pekerjaan || '',
+          harga: Number(row.biaya_jasa) || 0,
+          kontak: '',
+          status: 'Aktif',
+          updated_at: today
+        });
+        vIdx = vendorKerja.length - 1;
+      }
+
+      return { ...row, kode_vendor: vendorKerja[vIdx].kode_vendor };
+    });
+
+    return {
+      hppFinal: { ...hpp, material_rows: barisBaru, jasa_rows: jasaBaru },
+      stokFinal: working,
+      vendorFinal: vendorKerja
+    };
   };
 
   const addOrUpdateHPP = async (hpp: HPPItem) => {
     await runWithSaving(`Menyimpan HPP Unit "${hpp.nama_proyek}"...`, async () => {
-      const { hppFinal, stokFinal } = terapkanPemakaianHPP(hpp, stokList, hppList);
+      const { hppFinal, stokFinal, vendorFinal } = terapkanPemakaianHPP(
+        hpp,
+        stokList,
+        hppList,
+        vendorList
+      );
       const stokBerubah = stokFinal.filter((row) => !stokList.includes(row));
+      const vendorBaru = vendorFinal.filter((v) => !vendorList.includes(v));
 
       setHppList((prev) => {
         const exists = prev.some((h) => h.id_proyek === hppFinal.id_proyek);
@@ -756,12 +818,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           : [...prev, hppFinal];
       });
       if (stokBerubah.length > 0) setStokList(stokFinal);
+      if (vendorBaru.length > 0) setVendorList(vendorFinal);
 
       if (scriptUrl && isConnected) {
         try {
           await saveToGAS(scriptUrl, 'hppProduksi', hppFinal);
           for (const row of stokBerubah) {
             await saveToGAS(scriptUrl, 'stok', row);
+          }
+          for (const v of vendorBaru) {
+            await saveToGAS(scriptUrl, 'vendor', v);
           }
         } catch (err) {
           console.error(err);
@@ -829,6 +895,203 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           : `HPP Unit "${target.nama_proyek}" dihapus dari daftar.`,
         'info'
       );
+    });
+  };
+
+  /**
+   * Menggabungkan material yang namanya sama menjadi satu baris:
+   * stok masuk dan terpakai dijumlahkan, harga memakai yang tertinggi.
+   * Baris HPP yang menunjuk material lama diarahkan ke baris yang bertahan.
+   */
+  const gabungMaterialKembar = async () => {
+    const grup = new Map<string, StokItem[]>();
+    stokList.forEach((st) => {
+      const kunci = (st.nama_barang || '').trim().toLowerCase();
+      if (!kunci) return;
+      grup.set(kunci, [...(grup.get(kunci) || []), st]);
+    });
+
+    const kembar = Array.from(grup.values()).filter((g) => g.length > 1);
+    if (kembar.length === 0) {
+      notify('Tidak ada material dengan nama yang sama.', 'info');
+      return;
+    }
+
+    const today = new Date().toISOString().split('T')[0];
+    const pemetaan = new Map<string, string>(); // kode lama -> kode yang bertahan
+    const dihapus: string[] = [];
+    const hasilGabung: StokItem[] = [];
+
+    kembar.forEach((anggota) => {
+      const utama = pilihMaterialUtama(anggota);
+      const masuk = anggota.reduce((acc, x) => acc + (Number(x.stok_masuk) || 0), 0);
+      const terpakai = anggota.reduce((acc, x) => acc + (Number(x.terpakai) || 0), 0);
+      const harga = Math.max(...anggota.map((x) => Number(x.harga_satuan) || 0));
+      const sisa = masuk - terpakai;
+
+      anggota
+        .filter((x) => x.kode_barang !== utama.kode_barang)
+        .forEach((x) => {
+          pemetaan.set(x.kode_barang, utama.kode_barang);
+          dihapus.push(x.kode_barang);
+        });
+
+      hasilGabung.push({
+        ...utama,
+        spesifikasi: utama.spesifikasi || anggota.find((x) => x.spesifikasi)?.spesifikasi || '',
+        stok_masuk: masuk,
+        terpakai,
+        sisa_barang: sisa,
+        harga_satuan: harga,
+        status_stok: hitungStatusStok(sisa),
+        updated_at: today
+      });
+    });
+
+    // Arahkan baris HPP yang memakai material lama ke material yang bertahan
+    const hppDiperbarui: HPPItem[] = [];
+    const hppFinal = hppList.map((h) => {
+      let berubah = false;
+      const rows = (h.material_rows || []).map((r) => {
+        const baru = r.kode_barang ? pemetaan.get(r.kode_barang) : undefined;
+        if (!baru) return r;
+        berubah = true;
+        return { ...r, kode_barang: baru };
+      });
+      if (!berubah) return h;
+      const diperbarui = { ...h, material_rows: rows };
+      hppDiperbarui.push(diperbarui);
+      return diperbarui;
+    });
+
+    const stokFinal = stokList
+      .filter((st) => !dihapus.includes(st.kode_barang))
+      .map((st) => hasilGabung.find((g) => g.kode_barang === st.kode_barang) || st);
+
+    await runWithSaving(`Menggabungkan ${kembar.length} material kembar...`, async () => {
+      setStokList(stokFinal);
+      if (hppDiperbarui.length > 0) setHppList(hppFinal);
+
+      if (scriptUrl && isConnected) {
+        try {
+          for (const row of hasilGabung) {
+            await saveToGAS(scriptUrl, 'stok', row);
+          }
+          if (dihapus.length > 0) {
+            await saveToGAS(scriptUrl, 'deleteStok', { kode_barang: dihapus });
+          }
+          for (const h of hppDiperbarui) {
+            await saveToGAS(scriptUrl, 'hppProduksi', h);
+          }
+        } catch (err) {
+          console.error(err);
+          notify('Tergabung di lokal, namun gagal sinkron ke Google Sheets.', 'error');
+          return;
+        }
+      }
+
+      notify(
+        `${kembar.length} nama material digabung, ${dihapus.length} baris kembar dihapus.`,
+        'success'
+      );
+    });
+  };
+
+  // ==========================================
+  // VENDOR JASA PIHAK KETIGA
+  // Tidak punya stok: hanya daftar jasa yang tersedia beserta harga tetapnya.
+  // ==========================================
+
+  const addOrUpdateVendor = async (vendor: VendorItem) => {
+    await runWithSaving(`Menyimpan vendor "${vendor.nama_jasa}"...`, async () => {
+      setVendorList((prev) => {
+        const ada = prev.some((v) => v.kode_vendor === vendor.kode_vendor);
+        return ada
+          ? prev.map((v) => (v.kode_vendor === vendor.kode_vendor ? vendor : v))
+          : [...prev, vendor];
+      });
+
+      if (scriptUrl && isConnected) {
+        try {
+          await saveToGAS(scriptUrl, 'vendor', vendor);
+        } catch (err) {
+          console.error(err);
+          notify('Tersimpan di lokal, namun gagal sinkron ke Google Sheets.', 'error');
+          return;
+        }
+      }
+      notify(`Vendor "${vendor.nama_jasa}" (${vendor.nama_vendor}) berhasil disimpan!`, 'success');
+    });
+  };
+
+  const updateHargaVendor = async (kode_vendor: string, harga_baru: number) => {
+    const target = vendorList.find((v) => v.kode_vendor === kode_vendor);
+    if (!target) return;
+
+    const hargaLama = Number(target.harga) || 0;
+    const hargaFinal = Number(harga_baru) || 0;
+    if (hargaLama === hargaFinal) {
+      notify('Harga tidak berubah, tidak ada yang disimpan.', 'info');
+      return;
+    }
+
+    const updated: VendorItem = {
+      ...target,
+      harga: hargaFinal,
+      harga_updated_at: getCurrentDateTimeWithSeconds(),
+      harga_updated_by: currentAdmin.name,
+      updated_at: new Date().toISOString().split('T')[0]
+    };
+
+    await runWithSaving(`Memperbarui harga "${target.nama_jasa}"...`, async () => {
+      setVendorList((prev) => prev.map((v) => (v.kode_vendor === kode_vendor ? updated : v)));
+
+      if (scriptUrl && isConnected) {
+        try {
+          await saveToGAS(scriptUrl, 'vendor', updated);
+        } catch (err) {
+          console.error(err);
+          notify('Harga terupdate di lokal, namun gagal sinkron ke Google Sheets.', 'error');
+          return;
+        }
+      }
+      notify(
+        `Harga ${target.nama_jasa} diubah: ${formatRupiah(hargaLama)} -> ${formatRupiah(hargaFinal)}`,
+        'success'
+      );
+    });
+  };
+
+  const deleteVendorItem = async (kode_vendor: string) => {
+    const target = vendorList.find((v) => v.kode_vendor === kode_vendor);
+    if (!target) return;
+
+    const dipakai = hppList.filter((h) =>
+      (h.jasa_rows || []).some((r) => r.kode_vendor === kode_vendor)
+    );
+    if (dipakai.length > 0) {
+      notify(
+        `Vendor "${target.nama_jasa}" masih dipakai di project: ${dipakai
+          .map((h) => h.nama_proyek)
+          .join(', ')}. Hapus dulu dari HPP-nya.`,
+        'error'
+      );
+      return;
+    }
+
+    await runWithSaving(`Menghapus vendor "${target.nama_jasa}"...`, async () => {
+      setVendorList((prev) => prev.filter((v) => v.kode_vendor !== kode_vendor));
+
+      if (scriptUrl && isConnected) {
+        try {
+          await saveToGAS(scriptUrl, 'deleteVendor', { kode_vendor: [kode_vendor] });
+        } catch (err) {
+          console.error(err);
+          notify('Terhapus di lokal, namun gagal sinkron ke Google Sheets.', 'error');
+          return;
+        }
+      }
+      notify(`Vendor "${target.nama_jasa}" (${kode_vendor}) dihapus.`, 'info');
     });
   };
 
@@ -1178,6 +1441,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         accountCodeList,
         addAccountCode,
         stokList,
+        vendorList,
         mutasiList,
         ledgerList,
         hppList,
@@ -1203,6 +1467,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         addOrUpdateHPP,
         deleteHPP,
         deleteStokItem,
+        gabungMaterialKembar,
+        addOrUpdateVendor,
+        updateHargaVendor,
+        deleteVendorItem,
         saveQuotation,
         saveInvoice,
         updateInvoiceStatus,

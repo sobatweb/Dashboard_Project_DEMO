@@ -80,7 +80,8 @@ const DEFAULT_NEW_JASA: HPPJasaRow[] = [
 ];
 
 export const HPPProduksiPage: React.FC = () => {
-  const { hppList, stokList, addOrUpdateHPP, deleteHPP, saveQuotation, setActiveTab, currentAdmin, isSaving } = useApp();
+  const { hppList, stokList,
+    vendorList, addOrUpdateHPP, deleteHPP, saveQuotation, setActiveTab, currentAdmin, isSaving } = useApp();
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -102,6 +103,7 @@ export const HPPProduksiPage: React.FC = () => {
   const [biayaSrut, setBiayaSrut] = useState<number>(3500000);
   const [marginPersen, setMarginPersen] = useState<number>(20);
   const [selectedStockPick, setSelectedStockPick] = useState<string>('');
+  const [selectedVendorPick, setSelectedVendorPick] = useState<string>('');
 
   // Perhitungan Otomatis
   const totalBiayaMaterial = materialRows.reduce((acc, curr) => acc + Number(curr.jumlah) * Number(curr.harga_satuan), 0);
@@ -220,6 +222,24 @@ export const HPPProduksiPage: React.FC = () => {
       biaya_jasa: 0
     };
     setJasaRows([...jasaRows, newRow]);
+  };
+
+  const addJasaFromVendor = () => {
+    if (!selectedVendorPick) return;
+    const vendor = vendorList.find((v) => v.kode_vendor === selectedVendorPick);
+    if (!vendor) return;
+
+    setJasaRows([
+      ...jasaRows,
+      {
+        id: `jas-${Date.now()}`,
+        kode_vendor: vendor.kode_vendor,
+        nama_jasa: vendor.nama_jasa,
+        rincian_pekerjaan: vendor.rincian || '',
+        biaya_jasa: Number(vendor.harga) || 0
+      }
+    ]);
+    setSelectedVendorPick('');
   };
 
   const removeJasaRow = (id: string) => {
@@ -976,14 +996,41 @@ export const HPPProduksiPage: React.FC = () => {
                       2. List Jasa & Upah Pekerjaan ({jasaRows.length} Item):
                     </span>
                   </div>
-                  <button
-                    type="button"
-                    onClick={addJasaRow}
-                    className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs cursor-pointer flex items-center gap-1 shadow-xs"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    Tambah Jasa
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex items-center gap-1">
+                      <select
+                        value={selectedVendorPick}
+                        onChange={(e) => setSelectedVendorPick(e.target.value)}
+                        className="p-1.5 rounded-lg border border-slate-300 text-xs bg-white max-w-[220px]"
+                      >
+                        <option value="">-- Ambil dari Vendor --</option>
+                        {vendorList
+                          .filter((v) => v.status === 'Aktif')
+                          .map((v) => (
+                            <option key={v.kode_vendor} value={v.kode_vendor}>
+                              [{v.kode_vendor}] {v.nama_jasa} ({formatRupiah(v.harga)})
+                            </option>
+                          ))}
+                      </select>
+                      <button
+                        type="button"
+                        onClick={addJasaFromVendor}
+                        disabled={!selectedVendorPick}
+                        className="px-2.5 py-1.5 rounded-lg bg-slate-800 disabled:bg-slate-300 text-white text-xs font-bold cursor-pointer"
+                      >
+                        + Pilih
+                      </button>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={addJasaRow}
+                      className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs cursor-pointer flex items-center gap-1 shadow-xs"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      Tambah Manual
+                    </button>
+                  </div>
                 </div>
 
                 <div className="space-y-2">

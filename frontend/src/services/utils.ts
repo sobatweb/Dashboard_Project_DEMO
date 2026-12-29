@@ -131,9 +131,10 @@ export const extractKodeInduk = (kodeBarang: string | undefined | null): string 
 };
 
 /**
- * Menyingkat nama material jadi kode induk, misal
- * "Plat Chassis Stainless Inner" -> "PLACSI".
- * Pola: 3 huruf pertama kata pertama + huruf pertama tiap kata berikutnya.
+ * Menyingkat nama material jadi kode induk setingkat KELUARGA material.
+ * Angka ukuran sengaja dibuang supaya satu keluarga memakai induk yang sama:
+ * "Besi Hollow Galvanis 40x40" dan "... 40x80" sama-sama jadi "BESHG".
+ * Pola: 3 huruf kata pertama + 1 huruf tiap kata berikutnya.
  */
 export const singkatNamaMaterial = (nama: string): string => {
   const bersih = String(nama || '')
@@ -141,16 +142,96 @@ export const singkatNamaMaterial = (nama: string): string => {
     .replace(/[^A-Z0-9\s]/g, ' ')
     .trim();
 
-  const kata = bersih.split(/\s+/).filter(Boolean);
-  if (kata.length === 0) return 'MAT';
+  const semua = bersih.split(/\s+/).filter(Boolean);
+  if (semua.length === 0) return 'MAT';
 
-  let kode = kata[0].slice(0, 3);
-  for (let i = 1; i < kata.length && kode.length < 6; i++) {
-    kode += kata[i].slice(0, 1);
+  // Buang kata yang mengandung angka (ukuran, tebal, grade)
+  const kata = semua.filter((w) => !/[0-9]/.test(w));
+  const dipakai = kata.length > 0 ? kata : semua;
+
+  let kode = dipakai[0].slice(0, 3);
+  for (let i = 1; i < dipakai.length && kode.length < 10; i++) {
+    kode += dipakai[i].slice(0, 1);
   }
 
-  return kode.slice(0, 6) || 'MAT';
+  return kode || 'MAT';
 };
+
+/**
+ * Peta kode dasar tiap material, dihitung ulang dari namanya.
+ * Kode induk keluarga hanya dipakai kalau keluarganya memang punya lebih dari
+ * satu varian, misalnya Besi Hollow Galvanis 40x40 dan 40x80 yang sama-sama
+ * memakai BESHG. Kalau cuma ada satu varian, tidak ada yang perlu
+ * dikelompokkan, jadi kode material itu sendiri yang dipakai.
+ */
+export const buatPetaKodeInduk = (
+  materials: { kode_barang: string; nama_barang: string }[]
+): Map<string, string> => {
+  const keluarga = new Map<string, Set<string>>();
+  materials.forEach((m) => {
+    const induk = singkatNamaMaterial(m.nama_barang);
+    const nama = String(m.nama_barang || '').trim().toLowerCase();
+    const anggota = keluarga.get(induk) || new Set<string>();
+    anggota.add(nama);
+    keluarga.set(induk, anggota);
+  });
+
+  const hasil = new Map<string, string>();
+  materials.forEach((m) => {
+    const induk = singkatNamaMaterial(m.nama_barang);
+    const jumlahVarian = keluarga.get(induk)?.size || 1;
+    hasil.set(m.kode_barang, jumlahVarian > 1 ? induk : m.kode_barang);
+  });
+
+  return hasil;
+};
+
+/**
+ * Nomor pemakaian material di project, berjalan per KELUARGA material.
+ * Kunci hasil: `${kode_barang}|${id_proyek}`.
+ */
+export const hitungKodePemakaian = (
+  pasangan: { kodeBarang: string; kodeProyek: string }[],
+  petaInduk: Map<string, string>
+): Map<string, string> => {
+  const urut = [...pasangan].sort((a, b) => {
+    const c = a.kodeBarang.localeCompare(b.kodeBarang, 'id-ID', { numeric: true });
+    return c !== 0 ? c : a.kodeProyek.localeCompare(b.kodeProyek, 'id-ID', { numeric: true });
+  });
+
+  const nomor = new Map<string, number>();
+  const hasil = new Map<string, string>();
+
+  urut.forEach((p) => {
+    const induk = petaInduk.get(p.kodeBarang) || p.kodeBarang;
+    const n = (nomor.get(induk) || 0) + 1;
+    nomor.set(induk, n);
+    hasil.set(`${p.kodeBarang}|${p.kodeProyek}`, `${induk}-${String(n).padStart(4, '0')}`);
+  });
+
+  return hasil;
+};
+
+/**
+ * Memilih baris mana yang bertahan saat material bernama sama digabung.
+ * Stok masuk terbesar diutamakan, karena baris itulah catatan gudang
+ * sebenarnya; baris turunan HPP biasanya bernilai 0 dan berkode acak.
+ */
+export const pilihMaterialUtama = <
+  T extends { kode_barang: string; stok_masuk: number; sumber?: string }
+>(
+  anggota: T[]
+): T =>
+  [...anggota].sort((a, b) => {
+    const selisih = (Number(b.stok_masuk) || 0) - (Number(a.stok_masuk) || 0);
+    if (selisih !== 0) return selisih;
+
+    const ah = a.sumber === 'hpp' ? 1 : 0;
+    const bh = b.sumber === 'hpp' ? 1 : 0;
+    if (ah !== bh) return ah - bh;
+
+    return a.kode_barang.localeCompare(b.kode_barang, 'id-ID', { numeric: true });
+  })[0];
 
 /**
  * Membuat kode material unik per project: <KODE_INDUK>-0001, -0002, dst.

@@ -3,6 +3,7 @@ export type UserRole = 'Owner' | 'Staff Inventory' | 'Staff HPP' | 'Staff Invoic
 export type ActiveTab = 
   | 'overview' 
   | 'stok' 
+  | 'vendor'
   | 'ledger' 
   | 'labarugi'
   | 'hpp' 
@@ -14,9 +15,9 @@ export type ActiveTab =
   | 'settings';
 
 export const ROLE_PERMISSIONS: Record<UserRole, ActiveTab[]> = {
-  'Owner': ['overview', 'stok', 'ledger', 'labarugi', 'hpp', 'quotation', 'invoice', 'anggaran', 'payroll', 'admins', 'settings'],
+  'Owner': ['overview', 'stok', 'vendor', 'ledger', 'labarugi', 'hpp', 'quotation', 'invoice', 'anggaran', 'payroll', 'admins', 'settings'],
   'Staff Inventory': ['stok'],
-  'Staff HPP': ['hpp'],
+  'Staff HPP': ['hpp', 'vendor'],
   'Staff Invoice': ['quotation', 'invoice'],
 };
 
@@ -122,9 +123,28 @@ export interface HPPMaterialRow {
   total: number;
 }
 
+// Vendor = penyedia jasa pihak ketiga di luar produksi sendiri.
+// Mirip master material, tetapi tanpa stok: harganya tetap dan satu vendor
+// bisa dipakai oleh banyak project sekaligus.
+export interface VendorItem {
+  kode_vendor: string;  // Kode unik, e.g. "VND-001"
+  nama_jasa: string;    // Jasa yang disediakan
+  nama_vendor: string;  // Nama pihak ketiga / perusahaannya
+  kategori: string;     // e.g. Pengecatan, Kelistrikan, Legalitas
+  rincian: string;      // Cakupan pekerjaan
+  harga: number;        // Harga tetap sekali pekerjaan
+  kontak: string;
+  status: 'Aktif' | 'Nonaktif';
+  updated_at: string;
+  harga_updated_at?: string;
+  harga_updated_by?: string;
+}
+
 // Detail Jasa & Upah Pekerjaan untuk HPP
+// Sama seperti material, HPP MEMAKAI vendor yang ada di menu Vendor.
 export interface HPPJasaRow {
   id: string;
+  kode_vendor?: string; // Vendor di menu Vendor yang dipakai baris ini
   nama_jasa: string; // e.g. Jasa Pengelasan & Rangka Utama
   rincian_pekerjaan: string;
   biaya_jasa: number;

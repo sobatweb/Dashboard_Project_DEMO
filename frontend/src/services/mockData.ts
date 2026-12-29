@@ -8,6 +8,7 @@ import type {
   InvoiceItem, 
   MonthlyBudgetItem, 
   AdminUser,
+  VendorItem,
   PayrollConfig,
   PayrollStaffMaster,
   PayrollMonthlyItem
@@ -244,6 +245,67 @@ export const initialLedger: LedgerItem[] = [
 // ==========================================
 // 4. DATA STOK BARANG KAROSERI
 // ==========================================
+// ==========================================
+// VENDOR JASA PIHAK KETIGA
+// ==========================================
+export const initialVendors: VendorItem[] = [
+  {
+    kode_vendor: 'VND-001',
+    nama_jasa: 'Jasa Pengecatan Oven & Finishing',
+    nama_vendor: 'CV Warna Prima Auto',
+    kategori: 'Pengecatan',
+    rincian: 'Cat dasar, cat warna, clear coat, dan poles akhir satu unit',
+    harga: 6500000,
+    kontak: '0812-3344-5566',
+    status: 'Aktif',
+    updated_at: '2026-12-20'
+  },
+  {
+    kode_vendor: 'VND-002',
+    nama_jasa: 'Jasa Instalasi Kelistrikan & Sirine',
+    nama_vendor: 'Bengkel Listrik Mandiri',
+    kategori: 'Kelistrikan',
+    rincian: 'Wiring bodi, lampu strobo, sirine, dan panel kontrol',
+    harga: 4500000,
+    kontak: '0813-7788-9900',
+    status: 'Aktif',
+    updated_at: '2026-12-20'
+  },
+  {
+    kode_vendor: 'VND-003',
+    nama_jasa: 'Pengurusan Dokumen SRUT',
+    nama_vendor: 'Biro Jasa Sertifikasi Nusantara',
+    kategori: 'Legalitas',
+    rincian: 'Sertifikat Registrasi Uji Tipe resmi Dishub / Kemenhub',
+    harga: 3500000,
+    kontak: '0811-2233-4455',
+    status: 'Aktif',
+    updated_at: '2026-12-20'
+  },
+  {
+    kode_vendor: 'VND-004',
+    nama_jasa: 'Jasa Bubut & Fabrikasi Presisi',
+    nama_vendor: 'Teknik Jaya Machining',
+    kategori: 'Fabrikasi',
+    rincian: 'Pembuatan bracket, dudukan, dan komponen presisi',
+    harga: 2750000,
+    kontak: '0857-1122-3344',
+    status: 'Aktif',
+    updated_at: '2026-12-20'
+  },
+  {
+    kode_vendor: 'VND-005',
+    nama_jasa: 'Jasa Pemasangan Stiker & Cutting',
+    nama_vendor: 'Sticker Pro Advertising',
+    kategori: 'Finishing',
+    rincian: 'Desain, cutting, dan pemasangan stiker identitas unit',
+    harga: 1850000,
+    kontak: '0896-5544-3322',
+    status: 'Nonaktif',
+    updated_at: '2026-12-20'
+  }
+];
+
 export const initialStok: StokItem[] = [
   {
     kode_barang: 'PLT-001',

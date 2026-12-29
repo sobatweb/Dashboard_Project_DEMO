@@ -11,7 +11,8 @@ import {
   Loader2,
   Tags,
   PencilLine,
-  Trash2
+  Trash2,
+  Merge
 } from 'lucide-react';
 import type { StokItem } from '../types';
 import { FILTER_SEMUA_STOK, FILTER_SEMUA_PROJECT, FILTER_TANPA_PROJECT } from '../types';
@@ -21,6 +22,9 @@ import {
   getTodayDateString,
   sortList,
   singkatNamaMaterial,
+  buatPetaKodeInduk,
+  hitungKodePemakaian,
+  pilihMaterialUtama,
   type SortOrder
 } from '../services/utils';
 import { SortControl } from '../components/SortControl';
@@ -34,6 +38,7 @@ export const StokPage: React.FC = () => {
     addOrUpdateStok,
     updateHargaMaterial,
     deleteStokItem,
+    gabungMaterialKembar,
     recordMutasi,
     currentAdmin,
     isSaving,
@@ -75,6 +80,9 @@ export const StokPage: React.FC = () => {
   // Konfirmasi hapus material
   const [hapusTarget, setHapusTarget] = useState<StokItem | null>(null);
 
+  // Konfirmasi gabung material bernama sama
+  const [konfirmasiGabung, setKonfirmasiGabung] = useState(false);
+
   // Form State: Record Usage / In
   const [mutasiForm, setMutasiForm] = useState({
     kode_barang: '',
@@ -95,9 +103,14 @@ export const StokPage: React.FC = () => {
     [hppList]
   );
 
+  // Kode induk dihitung ulang dari nama material, bukan dibaca dari data
+  // tersimpan, supaya aturan singkatan terbaru langsung berlaku.
+  const petaInduk = useMemo(() => buatPetaKodeInduk(stokList), [stokList]);
+  const indukDari = (kodeBarang: string) => petaInduk.get(kodeBarang) || kodeBarang;
+
   /**
    * Pemakaian tiap material: kode_barang -> daftar project yang memakainya
-   * beserta jumlah dan kode pemakaiannya. Diambil langsung dari HPP.
+   * beserta jumlah dan nomor pemakaiannya. Diambil langsung dari HPP.
    */
   const pemakaianMaterial = useMemo(() => {
     const map = new Map<
@@ -117,14 +130,30 @@ export const StokPage: React.FC = () => {
             kode: h.id_proyek,
             nama: h.nama_proyek,
             jumlah: Number(r.jumlah) || 0,
-            kodeAlokasi: r.kode_alokasi || ''
+            kodeAlokasi: ''
           });
         }
         map.set(kodeBarang, daftar);
       });
     });
+
+    // Nomor pemakaian berjalan per keluarga material, jadi ukuran berbeda
+    // dalam satu keluarga melanjutkan nomor yang sama.
+    const pasangan: { kodeBarang: string; kodeProyek: string }[] = [];
+    map.forEach((daftar, kodeBarang) => {
+      daftar.forEach((pr) => pasangan.push({ kodeBarang, kodeProyek: pr.kode }));
+    });
+
+    const petaPemakaian = hitungKodePemakaian(pasangan, petaInduk);
+    map.forEach((daftar, kodeBarang) => {
+      daftar.sort((a, b) => a.kode.localeCompare(b.kode, 'id-ID', { numeric: true }));
+      daftar.forEach((pr) => {
+        pr.kodeAlokasi = petaPemakaian.get(`${kodeBarang}|${pr.kode}`) || '';
+      });
+    });
+
     return map;
-  }, [hppList]);
+  }, [hppList, petaInduk]);
 
   const dipakaiOleh = (kodeBarang: string) => pemakaianMaterial.get(kodeBarang) || [];
 
@@ -133,6 +162,8 @@ export const StokPage: React.FC = () => {
       .length;
 
   const modeSemuaProject = selectedProyek === FILTER_SEMUA_PROJECT;
+  const modeProject =
+    selectedProyek !== FILTER_SEMUA_STOK && selectedProyek !== FILTER_TANPA_PROJECT;
 
   const matchesSelectedProyek = (kodeBarang: string | undefined) => {
     const daftar = dipakaiOleh(kodeBarang || '');
@@ -146,7 +177,7 @@ export const StokPage: React.FC = () => {
     const term = searchTerm.toLowerCase();
     const matchesSearch = item.nama_barang.toLowerCase().includes(term) ||
                           item.kode_barang.toLowerCase().includes(term) ||
-                          (item.kode_induk || '').toLowerCase().includes(term) ||
+                          indukDari(item.kode_barang).toLowerCase().includes(term) ||
                           (item.nama_proyek || '').toLowerCase().includes(term) ||
                           (item.kode_proyek || '').toLowerCase().includes(term) ||
                           item.spesifikasi.toLowerCase().includes(term);
@@ -218,6 +249,17 @@ export const StokPage: React.FC = () => {
     ? grupProject.reduce((acc, g) => acc + g.items.length, 0)
     : sortedStok.length;
 
+  // Material dengan nama sama persis, kandidat untuk digabung
+  const grupKembar = useMemo(() => {
+    const grup = new Map<string, StokItem[]>();
+    stokList.forEach((st) => {
+      const kunci = (st.nama_barang || '').trim().toLowerCase();
+      if (!kunci) return;
+      grup.set(kunci, [...(grup.get(kunci) || []), st]);
+    });
+    return Array.from(grup.values()).filter((g) => g.length > 1);
+  }, [stokList]);
+
   const jumlahTanpaProject = stokList.filter((st) => dipakaiOleh(st.kode_barang).length === 0).length;
   const jumlahBerproject = stokList.length - jumlahTanpaProject;
 
@@ -276,6 +318,11 @@ export const StokPage: React.FC = () => {
     setHargaBaru(Number(item.harga_satuan) || 0);
   };
 
+  const handleGabungKembar = async () => {
+    await gabungMaterialKembar();
+    setKonfirmasiGabung(false);
+  };
+
   const handleHapusMaterial = async () => {
     if (!hapusTarget) return;
     await deleteStokItem(hapusTarget.kode_barang);
@@ -327,15 +374,14 @@ export const StokPage: React.FC = () => {
       <tr key={item.kode_barang} className="hover:bg-slate-50 transition">
         <td className="py-3.5 px-4 font-mono font-black text-slate-800">
           {item.kode_barang}
-          {item.kode_induk && item.kode_induk !== item.kode_barang && (
+          {indukDari(item.kode_barang) !== item.kode_barang && (
             <span className="block text-[11px] font-bold text-slate-400">
-              induk: {item.kode_induk}
+              induk: {indukDari(item.kode_barang)}
             </span>
           )}
         </td>
         <td className="py-3.5 px-4 font-bold text-slate-900 text-sm">
           {item.nama_barang}
-          <span className="block text-xs font-normal text-slate-500">{item.lokasi_gudang}</span>
         </td>
         <td className="py-3.5 px-4">
           {dipakaiOleh(item.kode_barang).length > 0 ? (
@@ -460,6 +506,17 @@ export const StokPage: React.FC = () => {
             CATAT PEMAKAIAN BAHAN
           </button>
 
+          {grupKembar.length > 0 && (
+            <button
+              onClick={() => setKonfirmasiGabung(true)}
+              className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-black shadow-sm transition cursor-pointer"
+              title="Gabungkan material yang namanya sama"
+            >
+              <Merge className="w-4 h-4" />
+              GABUNG KEMBAR ({grupKembar.length})
+            </button>
+          )}
+
           <button
             onClick={() => setIsAddModalOpen(true)}
             className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-black shadow-md transition cursor-pointer"
@@ -537,7 +594,7 @@ export const StokPage: React.FC = () => {
                 <Tags className="w-4 h-4 text-blue-700" />
                 Filter Material per Project / Unit
               </div>
-              <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   onClick={() => setSelectedProyek(FILTER_SEMUA_STOK)}
                   title="Seluruh material yang pernah diinput"
@@ -548,18 +605,6 @@ export const StokPage: React.FC = () => {
                   }`}
                 >
                   Stok Umum ({stokList.length})
-                </button>
-
-                <button
-                  onClick={() => setSelectedProyek(FILTER_SEMUA_PROJECT)}
-                  title="Material yang sudah dipakai, dikelompokkan per project"
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition shrink-0 cursor-pointer border-2 ${
-                    selectedProyek === FILTER_SEMUA_PROJECT
-                      ? 'bg-blue-700 border-blue-700 text-white'
-                      : 'bg-white border-slate-300 text-slate-800 hover:bg-slate-100'
-                  }`}
-                >
-                  Semua Project ({jumlahBerproject})
                 </button>
 
                 <button
@@ -574,20 +619,41 @@ export const StokPage: React.FC = () => {
                   Belum Dipakai ({jumlahTanpaProject})
                 </button>
 
-                {projectOptions.map((pr) => (
+                {/* Pilihan project dijadikan dropdown agar tidak meluber saat project banyak */}
+                <select
+                  value={modeProject ? selectedProyek : ''}
+                  onChange={(e) => {
+                    if (e.target.value) setSelectedProyek(e.target.value);
+                  }}
+                  title="Pilih semua project atau satu project tertentu"
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer border-2 max-w-[260px] ${
+                    modeProject
+                      ? 'bg-emerald-700 border-emerald-700 text-white'
+                      : 'bg-white border-slate-300 text-slate-800 hover:bg-slate-100'
+                  }`}
+                >
+                  <option value="" className="bg-white text-slate-800">
+                    Pilih Project / Unit...
+                  </option>
+                  <option value={FILTER_SEMUA_PROJECT} className="bg-white text-slate-800">
+                    Semua Project ({jumlahBerproject})
+                  </option>
+                  {projectOptions.map((pr) => (
+                    <option key={pr.kode} value={pr.kode} className="bg-white text-slate-800">
+                      {pr.nama} ({countMaterialProyek(pr.kode)})
+                    </option>
+                  ))}
+                </select>
+
+                {modeProject && (
                   <button
-                    key={pr.kode}
-                    onClick={() => setSelectedProyek(pr.kode)}
-                    title={`${pr.kode} - ${pr.nama}`}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition shrink-0 cursor-pointer border-2 ${
-                      selectedProyek === pr.kode
-                        ? 'bg-emerald-700 border-emerald-700 text-white'
-                        : 'bg-white border-slate-300 text-slate-800 hover:bg-slate-100'
-                    }`}
+                    onClick={() => setSelectedProyek(FILTER_SEMUA_STOK)}
+                    className="px-2.5 py-1.5 rounded-xl text-xs font-bold border-2 border-slate-300 bg-white text-slate-600 hover:bg-slate-100 cursor-pointer"
+                    title="Kembali ke seluruh material"
                   >
-                    {pr.nama} ({countMaterialProyek(pr.kode)})
+                    Reset
                   </button>
-                ))}
+                )}
               </div>
             </div>
 
@@ -1030,8 +1096,8 @@ export const StokPage: React.FC = () => {
               <p className="text-sm font-black text-slate-900">{hargaTarget.nama_barang}</p>
               <p className="text-[11px] font-mono font-bold text-slate-600">
                 {hargaTarget.kode_barang}
-                {hargaTarget.kode_induk && hargaTarget.kode_induk !== hargaTarget.kode_barang
-                  ? ` (induk: ${hargaTarget.kode_induk})`
+                {indukDari(hargaTarget.kode_barang) !== hargaTarget.kode_barang
+                  ? ` (induk: ${indukDari(hargaTarget.kode_barang)})`
                   : ''}
               </p>
               <p className="text-[11px] font-bold text-slate-700">
@@ -1089,6 +1155,76 @@ export const StokPage: React.FC = () => {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Konfirmasi Gabung Material Kembar */}
+      {konfirmasiGabung && (
+        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl animate-in fade-in border-2 border-amber-300 max-h-[90vh] overflow-y-auto">
+            <h3 className="text-base font-black text-slate-900 mb-1 flex items-center gap-2">
+              <Merge className="w-5 h-5 text-amber-700" />
+              Gabungkan Material Bernama Sama?
+            </h3>
+            <p className="text-xs font-semibold text-slate-500 mb-4">
+              Stok masuk dan terpakai dijumlahkan, harga memakai yang tertinggi.
+            </p>
+
+            <div className="space-y-3 mb-4">
+              {grupKembar.map((anggota) => {
+                const masuk = anggota.reduce((a, x) => a + (Number(x.stok_masuk) || 0), 0);
+                const terpakai = anggota.reduce((a, x) => a + (Number(x.terpakai) || 0), 0);
+                const harga = Math.max(...anggota.map((x) => Number(x.harga_satuan) || 0));
+                const utama = pilihMaterialUtama(anggota);
+
+                return (
+                  <div
+                    key={utama.kode_barang}
+                    className="p-3 rounded-xl bg-slate-50 border-2 border-slate-200 text-xs"
+                  >
+                    <p className="font-black text-slate-900 mb-1">{utama.nama_barang}</p>
+                    <p className="text-[11px] font-mono text-slate-600 mb-2">
+                      {anggota
+                        .filter((x) => x.kode_barang !== utama.kode_barang)
+                        .map((x) => x.kode_barang)
+                        .join(' + ')}{' '}
+                      &rarr;{' '}
+                      <span className="font-black text-emerald-800">{utama.kode_barang}</span>
+                    </p>
+                    <p className="text-[11px] font-bold text-slate-700">
+                      Masuk {masuk} &middot; terpakai {terpakai} &middot; sisa {masuk - terpakai}{' '}
+                      {utama.satuan} &middot; harga {formatRupiah(harga)}
+                    </p>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-300 text-[11px] font-bold text-amber-900 mb-4">
+              Baris kembar dihapus dari menu Stok dan Google Sheets. Material yang
+              dipakai HPP otomatis diarahkan ke baris yang bertahan.
+            </div>
+
+            <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-200 text-xs font-bold">
+              <button
+                type="button"
+                disabled={isSaving}
+                onClick={() => setKonfirmasiGabung(false)}
+                className="px-4 py-2 rounded-xl border-2 border-slate-300 text-slate-700 hover:bg-slate-100 cursor-pointer disabled:opacity-50"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                disabled={isSaving}
+                onClick={handleGabungKembar}
+                className="px-6 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 disabled:bg-amber-300 text-white font-black shadow-md cursor-pointer flex items-center gap-2"
+              >
+                {isSaving && <Loader2 className="w-4 h-4 animate-spin" />}
+                {isSaving ? 'MENGGABUNG...' : 'GABUNGKAN'}
+              </button>
+            </div>
           </div>
         </div>
       )}

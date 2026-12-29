@@ -12,6 +12,7 @@ import {
   Users, 
   Settings,
   TrendingUp,
+  Handshake,
   ShieldCheck,
   X
 } from 'lucide-react';
@@ -51,6 +52,11 @@ export const Sidebar: React.FC = () => {
       icon: <Boxes className="w-5 h-5 text-slate-600" />,
       badge: lowStockCount > 0 ? lowStockCount : undefined,
       badgeColor: 'bg-rose-600'
+    },
+    {
+      id: 'vendor',
+      label: 'Vendor Jasa Pihak Ketiga',
+      icon: <Handshake className="w-5 h-5 text-slate-600" />
     },
     {
       id: 'ledger',
