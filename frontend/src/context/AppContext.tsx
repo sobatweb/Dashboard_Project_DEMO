@@ -9,6 +9,8 @@ import type {
   HPPMaterialRow,
   HPPJasaRow,
   VendorItem,
+  PettyCashItem,
+  PettyCashConfig,
   QuotationItem,
   InvoiceItem,
   MonthlyBudgetItem,
@@ -23,6 +25,8 @@ import {
   initialAccountCodes,
   initialStok,
   initialVendors,
+  initialPettyCash,
+  initialPettyCashConfig,
   initialMutasi,
   initialLedger,
   initialHPP,
@@ -45,6 +49,7 @@ import {
   getCurrentTimeWithSeconds,
   getCurrentDateTimeWithSeconds,
   formatRupiah,
+  mingguKeBerapa,
   singkatNamaMaterial,
   buatPetaKodeInduk,
   hitungKodePemakaian,
@@ -79,6 +84,8 @@ interface AppContextType {
   // Modul Data
   stokList: StokItem[];
   vendorList: VendorItem[];
+  pettyCashList: PettyCashItem[];
+  pettyCashConfig: PettyCashConfig;
   mutasiList: MutasiStokItem[];
   ledgerList: LedgerItem[];
   hppList: HPPItem[];
@@ -112,6 +119,9 @@ interface AppContextType {
   addOrUpdateVendor: (vendor: VendorItem) => Promise<void>;
   updateHargaVendor: (kode_vendor: string, harga_baru: number) => Promise<void>;
   deleteVendorItem: (kode_vendor: string) => Promise<void>;
+  addPettyCash: (item: Omit<PettyCashItem, 'id' | 'tahun' | 'bulan' | 'minggu' | 'created_at'>) => Promise<void>;
+  deletePettyCash: (id: string) => Promise<void>;
+  updatePettyCashConfig: (cfg: PettyCashConfig) => Promise<void>;
   saveQuotation: (quote: QuotationItem) => Promise<void>;
   saveInvoice: (inv: InvoiceItem) => Promise<void>;
   updateInvoiceStatus: (nomor_inv: string, status: 'Belum Bayar' | 'DP Diterima' | 'Lunas') => Promise<void>;
@@ -224,6 +234,23 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (saved) return JSON.parse(saved);
     } catch {}
     return initialVendors;
+  });
+
+  // Petty cash (kas kecil mingguan)
+  const [pettyCashList, setPettyCashList] = useState<PettyCashItem[]>(() => {
+    try {
+      const saved = localStorage.getItem('asa_pettycash_v1');
+      if (saved) return JSON.parse(saved);
+    } catch {}
+    return initialPettyCash;
+  });
+
+  const [pettyCashConfig, setPettyCashConfig] = useState<PettyCashConfig>(() => {
+    try {
+      const saved = localStorage.getItem('asa_pettycash_config_v1');
+      if (saved) return JSON.parse(saved);
+    } catch {}
+    return initialPettyCashConfig;
   });
 
   // Mutasi Stok
@@ -341,6 +368,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   useEffect(() => { localStorage.setItem('asa_accounts_v4', JSON.stringify(accountCodeList)); }, [accountCodeList]);
   useEffect(() => { localStorage.setItem('asa_stok_v4', JSON.stringify(stokList)); }, [stokList]);
   useEffect(() => { localStorage.setItem('asa_vendor_v1', JSON.stringify(vendorList)); }, [vendorList]);
+  useEffect(() => { localStorage.setItem('asa_pettycash_v1', JSON.stringify(pettyCashList)); }, [pettyCashList]);
+  useEffect(() => { localStorage.setItem('asa_pettycash_config_v1', JSON.stringify(pettyCashConfig)); }, [pettyCashConfig]);
   useEffect(() => { localStorage.setItem('asa_mutasi_v3', JSON.stringify(mutasiList)); }, [mutasiList]);
   useEffect(() => { localStorage.setItem('asa_ledger_v4', JSON.stringify(ledgerList)); }, [ledgerList]);
   useEffect(() => { localStorage.setItem('asa_hpp_v4', JSON.stringify(hppList)); }, [hppList]);
@@ -390,6 +419,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (data) {
         if (data.stok && data.stok.length) setStokList(data.stok);
         if (data.vendor && data.vendor.length) setVendorList(data.vendor);
+        if (data.pettyCash && data.pettyCash.length) setPettyCashList(data.pettyCash);
+        if (data.pettyCashConfig && data.pettyCashConfig.length) {
+          const cfg = data.pettyCashConfig[0];
+          if (cfg?.anggaran_per_minggu) {
+            setPettyCashConfig({ anggaran_per_minggu: Number(cfg.anggaran_per_minggu) || 0 });
+          }
+        }
         if (data.mutasiStok && data.mutasiStok.length) setMutasiList(data.mutasiStok);
         if (data.generalLedger && data.generalLedger.length) setLedgerList(data.generalLedger);
         if (data.hppProduksi && data.hppProduksi.length) setHppList(data.hppProduksi);
@@ -1095,6 +1131,91 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     });
   };
 
+  // ==========================================
+  // PETTY CASH (KAS KECIL MINGGUAN)
+  // ==========================================
+
+  const addPettyCash = async (
+    item: Omit<PettyCashItem, 'id' | 'tahun' | 'bulan' | 'minggu' | 'created_at'>
+  ) => {
+    const tanggal = (item.tanggal || '').trim() || new Date().toISOString().split('T')[0];
+    const [thnStr, blnStr] = tanggal.split('-');
+    const tahun = Number(thnStr);
+    const bulan = Number(blnStr);
+    const minggu = mingguKeBerapa(tanggal);
+
+    const urut = pettyCashList.filter((p) => p.tahun === tahun && p.bulan === bulan).length + 1;
+    const id = `PC-${tahun}-${String(bulan).padStart(2, '0')}-${String(urut).padStart(3, '0')}`;
+
+    const baru: PettyCashItem = {
+      ...item,
+      id,
+      tanggal,
+      tahun,
+      bulan,
+      minggu,
+      created_at: getCurrentDateTimeWithSeconds()
+    };
+
+    await runWithSaving(`Mencatat pengeluaran "${baru.keterangan}"...`, async () => {
+      setPettyCashList((prev) => [...prev, baru]);
+
+      if (scriptUrl && isConnected) {
+        try {
+          await saveToGAS(scriptUrl, 'pettyCash', baru);
+        } catch (err) {
+          console.error(err);
+          notify('Tercatat di lokal, namun gagal sinkron ke Google Sheets.', 'error');
+          return;
+        }
+      }
+      notify(
+        `Pengeluaran ${formatRupiah(baru.nominal)} pada minggu ke-${minggu} berhasil dicatat!`,
+        'success'
+      );
+    });
+  };
+
+  const deletePettyCash = async (id: string) => {
+    const target = pettyCashList.find((p) => p.id === id);
+    if (!target) return;
+
+    await runWithSaving(`Menghapus catatan "${target.keterangan}"...`, async () => {
+      setPettyCashList((prev) => prev.filter((p) => p.id !== id));
+
+      if (scriptUrl && isConnected) {
+        try {
+          await saveToGAS(scriptUrl, 'deletePettyCash', { id: [id] });
+        } catch (err) {
+          console.error(err);
+          notify('Terhapus di lokal, namun gagal sinkron ke Google Sheets.', 'error');
+          return;
+        }
+      }
+      notify(`Catatan ${target.keterangan} (${formatRupiah(target.nominal)}) dihapus.`, 'info');
+    });
+  };
+
+  const updatePettyCashConfig = async (cfg: PettyCashConfig) => {
+    await runWithSaving('Menyimpan anggaran mingguan petty cash...', async () => {
+      setPettyCashConfig(cfg);
+
+      if (scriptUrl && isConnected) {
+        try {
+          await saveToGAS(scriptUrl, 'pettyCashConfig', { id: 'CONFIG', ...cfg });
+        } catch (err) {
+          console.error(err);
+          notify('Tersimpan di lokal, namun gagal sinkron ke Google Sheets.', 'error');
+          return;
+        }
+      }
+      notify(
+        `Anggaran petty cash diatur ${formatRupiah(cfg.anggaran_per_minggu)} per minggu.`,
+        'success'
+      );
+    });
+  };
+
   /** Menghapus satu material dari menu Stok. */
   const deleteStokItem = async (kode_barang: string) => {
     const target = stokList.find((s) => s.kode_barang === kode_barang);
@@ -1442,6 +1563,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         addAccountCode,
         stokList,
         vendorList,
+        pettyCashList,
+        pettyCashConfig,
         mutasiList,
         ledgerList,
         hppList,
@@ -1471,6 +1594,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         addOrUpdateVendor,
         updateHargaVendor,
         deleteVendorItem,
+        addPettyCash,
+        deletePettyCash,
+        updatePettyCashConfig,
         saveQuotation,
         saveInvoice,
         updateInvoiceStatus,

@@ -10,6 +10,7 @@ import { ROLE_PERMISSIONS } from './types';
 import { OverviewPage } from './pages/OverviewPage';
 import { StokPage } from './pages/StokPage';
 import { VendorPage } from './pages/VendorPage';
+import { PettyCashPage } from './pages/PettyCashPage';
 import { GeneralLedgerPage } from './pages/GeneralLedgerPage';
 import { LabaRugiPage } from './pages/LabaRugiPage';
 import { HPPProduksiPage } from './pages/HPPProduksiPage';
@@ -35,6 +36,8 @@ const DashboardContent: React.FC = () => {
         return <StokPage />;
       case 'vendor':
         return <VendorPage />;
+      case 'pettycash':
+        return <PettyCashPage />;
       case 'ledger':
         return <GeneralLedgerPage />;
       case 'labarugi':

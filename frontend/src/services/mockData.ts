@@ -9,6 +9,8 @@ import type {
   MonthlyBudgetItem, 
   AdminUser,
   VendorItem,
+  PettyCashItem,
+  PettyCashConfig,
   PayrollConfig,
   PayrollStaffMaster,
   PayrollMonthlyItem
@@ -245,6 +247,58 @@ export const initialLedger: LedgerItem[] = [
 // ==========================================
 // 4. DATA STOK BARANG KAROSERI
 // ==========================================
+// ==========================================
+// PETTY CASH (KAS KECIL MINGGUAN)
+// ==========================================
+export const initialPettyCashConfig: PettyCashConfig = {
+  anggaran_per_minggu: 1000000
+};
+
+export const initialPettyCash: PettyCashItem[] = [
+  {
+    id: 'PC-2026-12-001', tanggal: '2026-12-02', tahun: 2026, bulan: 12, minggu: 1,
+    kategori: 'ATK & Peralatan', keterangan: 'Kertas A4, tinta printer, map arsip',
+    nominal: 285000, bukti_nota: 'NOTA-ATK-01', pic_admin: 'Admin C',
+    created_at: '2026-12-02 09:14:22'
+  },
+  {
+    id: 'PC-2026-12-002', tanggal: '2026-12-04', tahun: 2026, bulan: 12, minggu: 1,
+    kategori: 'Rapat & Konsumsi', keterangan: 'Konsumsi rapat mingguan produksi',
+    nominal: 350000, bukti_nota: 'NOTA-KSM-04', pic_admin: 'Admin A',
+    created_at: '2026-12-04 13:40:05'
+  },
+  {
+    id: 'PC-2026-12-003', tanggal: '2026-12-09', tahun: 2026, bulan: 12, minggu: 2,
+    kategori: 'Logistik', keterangan: 'Ongkos kirim komponen dari supplier',
+    nominal: 420000, bukti_nota: 'NOTA-LOG-09', pic_admin: 'Admin C',
+    created_at: '2026-12-09 10:05:48'
+  },
+  {
+    id: 'PC-2026-12-004', tanggal: '2026-12-11', tahun: 2026, bulan: 12, minggu: 2,
+    kategori: 'Kebersihan', keterangan: 'Sapu, pel, dan cairan pembersih workshop',
+    nominal: 180000, bukti_nota: 'NOTA-KBR-11', pic_admin: 'Admin D',
+    created_at: '2026-12-11 08:30:12'
+  },
+  {
+    id: 'PC-2026-12-005', tanggal: '2026-12-16', tahun: 2026, bulan: 12, minggu: 3,
+    kategori: 'Transport', keterangan: 'BBM operasional pengurusan dokumen',
+    nominal: 250000, bukti_nota: 'NOTA-TRP-16', pic_admin: 'Admin E',
+    created_at: '2026-12-16 15:22:37'
+  },
+  {
+    id: 'PC-2026-12-006', tanggal: '2026-12-18', tahun: 2026, bulan: 12, minggu: 3,
+    kategori: 'Perbaikan Ringan', keterangan: 'Servis gerinda dan ganti mata potong',
+    nominal: 575000, bukti_nota: 'NOTA-PRB-18', pic_admin: 'Admin D',
+    created_at: '2026-12-18 11:08:54'
+  },
+  {
+    id: 'PC-2026-12-007', tanggal: '2026-12-23', tahun: 2026, bulan: 12, minggu: 4,
+    kategori: 'ATK & Peralatan', keterangan: 'Sarung tangan kerja dan masker',
+    nominal: 320000, bukti_nota: 'NOTA-ATK-23', pic_admin: 'Admin C',
+    created_at: '2026-12-23 09:50:31'
+  }
+];
+
 // ==========================================
 // VENDOR JASA PIHAK KETIGA
 // ==========================================

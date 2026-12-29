@@ -259,6 +259,37 @@ export const generateProjectMaterialCode = (
   return `${base}-${String(maxSeq + 1).padStart(4, '0')}`;
 };
 
+export const NAMA_BULAN = [
+  'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+  'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'
+];
+
+/** Jumlah hari dalam sebuah bulan (bulan: 1-12), sudah memperhitungkan tahun kabisat. */
+export const jumlahHariBulan = (tahun: number, bulan: number): number =>
+  new Date(tahun, bulan, 0).getDate();
+
+/** Jumlah minggu dalam sebuah bulan, dihitung per 7 hari. */
+export const jumlahMingguBulan = (tahun: number, bulan: number): number =>
+  Math.ceil(jumlahHariBulan(tahun, bulan) / 7);
+
+/** Tanggal berapa pun jatuh di minggu ke berapa dalam bulannya. */
+export const mingguKeBerapa = (tanggal: string): number => {
+  const hari = Number(String(tanggal || '').split('-')[2]) || 1;
+  return Math.max(1, Math.ceil(hari / 7));
+};
+
+/** Rentang tanggal sebuah minggu dalam bulan: { awal, akhir, jumlahHari }. */
+export const rentangMinggu = (
+  tahun: number,
+  bulan: number,
+  minggu: number
+): { awal: number; akhir: number; jumlahHari: number } => {
+  const totalHari = jumlahHariBulan(tahun, bulan);
+  const awal = (minggu - 1) * 7 + 1;
+  const akhir = Math.min(minggu * 7, totalHari);
+  return { awal, akhir, jumlahHari: Math.max(0, akhir - awal + 1) };
+};
+
 export type SortOrder = 'asc' | 'desc';
 
 /**

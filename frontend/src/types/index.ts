@@ -4,6 +4,7 @@ export type ActiveTab =
   | 'overview' 
   | 'stok' 
   | 'vendor'
+  | 'pettycash'
   | 'ledger' 
   | 'labarugi'
   | 'hpp' 
@@ -15,7 +16,7 @@ export type ActiveTab =
   | 'settings';
 
 export const ROLE_PERMISSIONS: Record<UserRole, ActiveTab[]> = {
-  'Owner': ['overview', 'stok', 'vendor', 'ledger', 'labarugi', 'hpp', 'quotation', 'invoice', 'anggaran', 'payroll', 'admins', 'settings'],
+  'Owner': ['overview', 'stok', 'vendor', 'pettycash', 'ledger', 'labarugi', 'hpp', 'quotation', 'invoice', 'anggaran', 'payroll', 'admins', 'settings'],
   'Staff Inventory': ['stok'],
   'Staff HPP': ['hpp', 'vendor'],
   'Staff Invoice': ['quotation', 'invoice'],
@@ -251,6 +252,40 @@ export interface MonthlyBudgetItem {
 
 // Backward-compatibility alias
 export type AnggaranItem = MonthlyBudgetItem;
+
+// ==========================================
+// MODUL PETTY CASH (KAS KECIL MINGGUAN)
+// Anggaran tetap per minggu untuk kebutuhan umum: ATK, logistik, rapat, dll.
+// Satu bulan dibagi per 7 hari, jadi jumlah minggunya mengikuti jumlah hari
+// bulan tersebut (Februari 28 hari = 4 minggu, Januari 31 hari = 5 minggu).
+// ==========================================
+export interface PettyCashConfig {
+  anggaran_per_minggu: number;
+}
+
+export interface PettyCashItem {
+  id: string;
+  tanggal: string; // YYYY-MM-DD
+  tahun: number;
+  bulan: number;   // 1 - 12
+  minggu: number;  // Minggu ke berapa dalam bulan itu
+  kategori: string;
+  keterangan: string;
+  nominal: number;
+  bukti_nota: string;
+  pic_admin: string;
+  created_at: string;
+}
+
+export const KATEGORI_PETTY_CASH = [
+  'ATK & Peralatan',
+  'Logistik',
+  'Rapat & Konsumsi',
+  'Transport',
+  'Kebersihan',
+  'Perbaikan Ringan',
+  'Lain-lain'
+];
 
 // ==========================================
 // MODUL PAYROLL & UPAH BULANAN

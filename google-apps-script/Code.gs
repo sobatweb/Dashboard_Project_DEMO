@@ -38,6 +38,13 @@ var VENDOR_HEADERS = [
   'harga_updated_at', 'harga_updated_by'
 ];
 
+var PETTYCASH_HEADERS = [
+  'id', 'tanggal', 'tahun', 'bulan', 'minggu', 'kategori',
+  'keterangan', 'nominal', 'bukti_nota', 'pic_admin', 'created_at'
+];
+
+var PETTYCASH_CONFIG_HEADERS = ['id', 'anggaran_per_minggu'];
+
 var LEDGER_HEADERS = [
   'id_transaksi', 'tanggal', 'waktu', 'kode_akun', 'nama_akun', 'kategori',
   'deskripsi', 'kas_masuk', 'kas_keluar', 'saldo', 'bukti_nota', 'pic_admin'
@@ -118,6 +125,8 @@ function migrateSheets() {
     addMissingColumns(ss, 'Stok_Barang', STOK_HEADERS),
     addMissingColumns(ss, 'Mutasi_Stok', MUTASI_HEADERS),
     addMissingColumns(ss, 'Vendor', VENDOR_HEADERS),
+    addMissingColumns(ss, 'Petty_Cash', PETTYCASH_HEADERS),
+    addMissingColumns(ss, 'PettyCash_Config', PETTYCASH_CONFIG_HEADERS),
     addMissingColumns(ss, 'General_Ledger', LEDGER_HEADERS),
     addMissingColumns(ss, 'HPP_Produksi', HPP_HEADERS),
     addMissingColumns(ss, 'Quotations', QUOTATION_HEADERS),
@@ -163,6 +172,8 @@ function doGet(e) {
           stok: getSheetData(ss, 'Stok_Barang'),
           mutasiStok: getSheetData(ss, 'Mutasi_Stok'),
           vendor: getSheetData(ss, 'Vendor'),
+          pettyCash: getSheetData(ss, 'Petty_Cash'),
+          pettyCashConfig: getSheetData(ss, 'PettyCash_Config'),
           generalLedger: getSheetData(ss, 'General_Ledger'),
           hppProduksi: getSheetData(ss, 'HPP_Produksi'),
           quotations: getSheetData(ss, 'Quotations'),
@@ -270,6 +281,10 @@ function handlePostPayload(ss, payload) {
     const kodeList = Array.isArray(data.kode_barang) ? data.kode_barang : [data.kode_barang];
     return hapusBaris(ss, 'Stok_Barang', 'kode_barang', kodeList);
   }
+  if (type === 'deletePettyCash') {
+    const idPc = Array.isArray(data.id) ? data.id : [data.id];
+    return hapusBaris(ss, 'Petty_Cash', 'id', idPc);
+  }
   if (type === 'deleteVendor') {
     const kodeVendor = Array.isArray(data.kode_vendor) ? data.kode_vendor : [data.kode_vendor];
     return hapusBaris(ss, 'Vendor', 'kode_vendor', kodeVendor);
@@ -325,6 +340,14 @@ function handlePostPayload(ss, payload) {
     case 'vendor':
       sheetName = 'Vendor';
       keyField = 'kode_vendor';
+      break;
+    case 'pettyCash':
+      sheetName = 'Petty_Cash';
+      keyField = 'id';
+      break;
+    case 'pettyCashConfig':
+      sheetName = 'PettyCash_Config';
+      keyField = 'id';
       break;
     case 'admins':
       sheetName = 'Admins';
@@ -481,6 +504,16 @@ function initSheets() {
     ['VND-001', 'Jasa Pengecatan Oven & Finishing', 'CV Warna Prima Auto', 'Pengecatan', 'Cat dasar, cat warna, clear coat, dan poles akhir satu unit', 6500000, '0812-3344-5566', 'Aktif', new Date().toISOString(), '', ''],
     ['VND-002', 'Jasa Instalasi Kelistrikan & Sirine', 'Bengkel Listrik Mandiri', 'Kelistrikan', 'Wiring bodi, lampu strobo, sirine, dan panel kontrol', 4500000, '0813-7788-9900', 'Aktif', new Date().toISOString(), '', ''],
     ['VND-003', 'Pengurusan Dokumen SRUT', 'Biro Jasa Sertifikasi Nusantara', 'Legalitas', 'Sertifikat Registrasi Uji Tipe resmi Dishub / Kemenhub', 3500000, '0811-2233-4455', 'Aktif', new Date().toISOString(), '', '']
+  ]);
+
+  // 2c. PETTY CASH (KAS KECIL MINGGUAN)
+  setupSheet(ss, 'Petty_Cash', PETTYCASH_HEADERS, [
+    ['PC-2026-12-001', '2026-12-02', 2026, 12, 1, 'ATK & Peralatan', 'Kertas A4, tinta printer, map arsip', 285000, 'NOTA-ATK-01', 'Admin C', '2026-12-02 09:14:22'],
+    ['PC-2026-12-002', '2026-12-09', 2026, 12, 2, 'Logistik', 'Ongkos kirim komponen dari supplier', 420000, 'NOTA-LOG-09', 'Admin C', '2026-12-09 10:05:48']
+  ]);
+
+  setupSheet(ss, 'PettyCash_Config', PETTYCASH_CONFIG_HEADERS, [
+    ['CONFIG', 1000000]
   ]);
 
   // 3. GENERAL LEDGER (ACCURATE FORMAT - KAS & BANK BCA 8820917881)

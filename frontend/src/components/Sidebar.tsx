@@ -13,6 +13,7 @@ import {
   Settings,
   TrendingUp,
   Handshake,
+  Wallet,
   ShieldCheck,
   X
 } from 'lucide-react';
@@ -57,6 +58,11 @@ export const Sidebar: React.FC = () => {
       id: 'vendor',
       label: 'Vendor Jasa Pihak Ketiga',
       icon: <Handshake className="w-5 h-5 text-slate-600" />
+    },
+    {
+      id: 'pettycash',
+      label: 'Petty Cash Mingguan',
+      icon: <Wallet className="w-5 h-5 text-slate-600" />
     },
     {
       id: 'ledger',
